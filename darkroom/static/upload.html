@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#140808">
+  <title>Darkroom</title>
+  <link rel="stylesheet" href="/static/fonts.css">
+  <link rel="stylesheet" href="/static/upload.css">
+</head>
+<body>
+  <header class="masthead">
+    <p class="safelight" aria-hidden="true"></p>
+    <h1>Darkroom</h1>
+    <p class="tagline">Drop off your film. It'll be on the wall in a minute.</p>
+  </header>
+
+  <main>
+    <form id="develop-form" class="panel">
+      <label class="file-drop">
+        <input id="photo-input" type="file" accept="image/*" multiple>
+        <span class="file-drop-title">Choose photos</span>
+        <span class="file-drop-count" id="file-count">Nothing selected</span>
+      </label>
+      <p class="hint">
+        On iPhone, tap <strong>Options</strong> at the top of the photo picker and switch
+        <strong>Location</strong> on, so your photos land on the map.
+      </p>
+
+      <fieldset>
+        <legend>Film stock</legend>
+        <div class="stocks" id="stock-picker"></div>
+      </fieldset>
+
+      <label class="field">
+        <span>Caption <em>(optional, applies to every photo in this roll)</em></span>
+        <input id="caption-input" type="text" maxlength="120" autocomplete="off">
+      </label>
+
+      <label class="toggle">
+        <input id="stamp-input" type="checkbox" checked>
+        <span>Orange date stamp</span>
+      </label>
+
+      <button class="primary" id="develop-button" type="submit" disabled>Develop</button>
+      <ol class="progress" id="progress"></ol>
+    </form>
+
+    <section class="gallery-section">
+      <header class="gallery-header">
+        <h2>On the wall <span id="photo-count"></span></h2>
+        <button class="ghost" id="card-button" type="button" hidden>Show the Christmas card</button>
+      </header>
+      <div class="gallery" id="gallery"></div>
+    </section>
+  </main>
+
+  <template id="print-template">
+    <article class="print">
+      <div class="print-image"><img alt="" loading="lazy"><span class="print-busy">Developing…</span></div>
+      <div class="print-body">
+        <p class="print-stock"></p>
+        <div class="print-place">
+          <span class="place-name"></span>
+          <button class="link place-edit" type="button"></button>
+        </div>
+        <div class="place-editor" hidden>
+          <input class="place-search" type="search" placeholder="Search a city, or lat, lon" autocomplete="off">
+          <ul class="place-results"></ul>
+          <button class="link danger place-remove" type="button">Remove from map</button>
+        </div>
+        <input class="print-caption" type="text" maxlength="120" placeholder="Add a caption">
+        <div class="print-actions">
+          <select class="print-redevelop" aria-label="Re-develop as another stock"></select>
+          <button class="link danger print-delete" type="button">Delete</button>
+        </div>
+      </div>
+    </article>
+  </template>
+
+  <script src="/static/upload.js"></script>
+</body>
+</html>

@@ -1,0 +1,226 @@
+"use strict";
+
+const SURPRISE = "surprise";
+const SEARCH_DEBOUNCE_MS = 250;
+
+const form = document.getElementById("develop-form");
+const photoInput = document.getElementById("photo-input");
+const fileCount = document.getElementById("file-count");
+const stockPicker = document.getElementById("stock-picker");
+const captionInput = document.getElementById("caption-input");
+const stampInput = document.getElementById("stamp-input");
+const developButton = document.getElementById("develop-button");
+const progressList = document.getElementById("progress");
+const gallery = document.getElementById("gallery");
+const photoCount = document.getElementById("photo-count");
+const cardButton = document.getElementById("card-button");
+const printTemplate = document.getElementById("print-template");
+
+let stocks = [];
+
+async function api(path, options = {}) {
+  const response = await fetch(path, options);
+  if (!response.ok) {
+    let message = `Something went wrong (${response.status}).`;
+    try {
+      message = (await response.json()).error || message;
+    } catch {
+      // Non-JSON error body: keep the generic message.
+    }
+    throw new Error(message);
+  }
+  return response.status === 204 ? null : response.json();
+}
+
+function patchPhoto(id, changes) {
+  return api(`/api/photos/${id}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(changes),
+  });
+}
+
+function renderStockPicker() {
+  const choices = [{ key: SURPRISE, name: "Surprise me" }, ...stocks];
+  stockPicker.replaceChildren(
+    ...choices.map((stock, index) => {
+      const label = document.createElement("label");
+      label.className = "stock";
+      label.dataset.key = stock.key;
+      const radio = document.createElement("input");
+      radio.type = "radio";
+      radio.name = "stock";
+      radio.value = stock.key;
+      radio.checked = index === 0;
+      const name = document.createElement("span");
+      name.textContent = stock.name;
+      label.append(radio, name);
+      return label;
+    }),
+  );
+}
+
+function selectedStock() {
+  const value = form.querySelector('input[name="stock"]:checked').value;
+  return value === SURPRISE ? "" : value;
+}
+
+function addProgress(text) {
+  const item = document.createElement("li");
+  item.textContent = text;
+  progressList.append(item);
+  return item;
+}
+
+async function developRoll(event) {
+  event.preventDefault();
+  const files = [...photoInput.files];
+  if (files.length === 0) return;
+  developButton.disabled = true;
+  progressList.replaceChildren();
+
+  // One at a time: developing is CPU-heavy on a Pi 3B and parallel uploads just queue anyway.
+  for (const [index, file] of files.entries()) {
+    const item = addProgress(`Developing ${index + 1} of ${files.length}: ${file.name}…`);
+    const body = new FormData();
+    body.append("photo", file);
+    body.append("stock", selectedStock());
+    body.append("caption", captionInput.value);
+    body.append("stamp", stampInput.checked ? "1" : "0");
+    try {
+      const photo = await api("/api/photos", { method: "POST", body });
+      const place = photo.location ? ` · ${photo.location.name}` : " · no location found";
+      item.textContent = `✓ ${file.name} → ${photo.stock_name}${place}`;
+      item.className = "done";
+    } catch (error) {
+      item.textContent = `✗ ${file.name}: ${error.message}`;
+      item.className = "failed";
+    }
+  }
+
+  photoInput.value = "";
+  captionInput.value = "";
+  updateFileCount();
+  await loadGallery();
+}
+
+function updateFileCount() {
+  const count = photoInput.files.length;
+  fileCount.textContent = count === 0 ? "Nothing selected" : `${count} ${count === 1 ? "photo" : "photos"} ready`;
+  developButton.disabled = count === 0;
+}
+
+function stockOptions(currentKey) {
+  const placeholder = new Option("Re-develop as…", "");
+  return [
+    placeholder,
+    ...stocks.filter((stock) => stock.key !== currentKey).map((stock) => new Option(stock.name, stock.key)),
+  ];
+}
+
+function renderPrint(photo) {
+  const print = printTemplate.content.firstElementChild.cloneNode(true);
+  const find = (selector) => print.querySelector(selector);
+
+  find("img").src = photo.thumb;
+  find(".print-stock").textContent = photo.stock_name;
+  find(".place-name").textContent = photo.location ? photo.location.name : "";
+  find(".place-edit").textContent = photo.location ? "Change place" : "Add place";
+  find(".place-remove").hidden = !photo.location;
+
+  const caption = find(".print-caption");
+  caption.value = photo.caption;
+  caption.addEventListener("change", () => runOnPrint(print, () => patchPhoto(photo.id, { caption: caption.value })));
+
+  const redevelop = find(".print-redevelop");
+  redevelop.replaceChildren(...stockOptions(photo.stock));
+  redevelop.addEventListener("change", () => {
+    if (redevelop.value) runOnPrint(print, () => patchPhoto(photo.id, { stock: redevelop.value }));
+  });
+
+  find(".print-delete").addEventListener("click", () => {
+    if (confirm("Delete this photo from the frame? This can't be undone.")) {
+      runOnPrint(print, () => api(`/api/photos/${photo.id}`, { method: "DELETE" }));
+    }
+  });
+
+  const editor = find(".place-editor");
+  find(".place-edit").addEventListener("click", () => {
+    editor.hidden = !editor.hidden;
+    if (!editor.hidden) find(".place-search").focus();
+  });
+  find(".place-remove").addEventListener("click", () =>
+    runOnPrint(print, () => patchPhoto(photo.id, { location: null })),
+  );
+  wirePlaceSearch(find(".place-search"), find(".place-results"), (location) =>
+    runOnPrint(print, () => patchPhoto(photo.id, { location })),
+  );
+
+  return print;
+}
+
+function wirePlaceSearch(input, results, onPick) {
+  let timer;
+  input.addEventListener("input", () => {
+    clearTimeout(timer);
+    timer = setTimeout(async () => {
+      const query = input.value.trim();
+      if (query.length < 2) {
+        results.replaceChildren();
+        return;
+      }
+      const places = await api(`/api/places?q=${encodeURIComponent(query)}`);
+      results.replaceChildren(
+        ...places.map((place) => {
+          const item = document.createElement("li");
+          const button = document.createElement("button");
+          button.type = "button";
+          button.textContent = place.name;
+          button.addEventListener("click", () => onPick(place));
+          item.append(button);
+          return item;
+        }),
+      );
+    }, SEARCH_DEBOUNCE_MS);
+  });
+}
+
+async function runOnPrint(print, action) {
+  print.classList.add("busy");
+  try {
+    await action();
+  } catch (error) {
+    alert(error.message);
+  }
+  await loadGallery();
+}
+
+async function loadGallery() {
+  const state = await api("/api/state");
+  const photos = [...state.photos].reverse();
+  photoCount.textContent = photos.length ? `(${photos.length})` : "";
+  cardButton.hidden = !state.card;
+  if (photos.length === 0) {
+    const empty = document.createElement("p");
+    empty.className = "empty-gallery";
+    empty.textContent = "Nothing on the wall yet. Develop a roll above.";
+    gallery.replaceChildren(empty);
+    return;
+  }
+  gallery.replaceChildren(...photos.map(renderPrint));
+}
+
+cardButton.addEventListener("click", async () => {
+  await api("/api/card/show", { method: "POST" });
+  cardButton.textContent = "Card is on its way to the TV ✓";
+  setTimeout(() => (cardButton.textContent = "Show the Christmas card"), 4000);
+});
+
+photoInput.addEventListener("change", updateFileCount);
+form.addEventListener("submit", developRoll);
+
+(async () => {
+  stocks = await api("/api/stocks");
+  renderStockPicker();
+  await loadGallery();
+})();
