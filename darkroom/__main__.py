@@ -76,9 +76,18 @@ def load_startup(startup_file: Path, data: Path, reset: bool) -> None:
             sys.exit(f"Memory card is full; stopped before {entry['file']}.")
         place = record["location"]["name"] if record["location"] else "no location"
         print(f"  {entry['file']}: {film.STOCKS[record['stock']].name}, {place}")
+    if spec.get("home"):
+        home = _startup_location({"file": "home", **_as_place(spec["home"])}, gazetteer)
+        if home:
+            library.update_settings(home={k: home[k] for k in ("name", "lat", "lon")})
+            print(f"  Home set to {home['name']}.")
     if spec.get("card"):
         library.set_card(spec["card"])
         print("  Christmas card queued for the next time the frame starts.")
+
+
+def _as_place(value) -> dict:
+    return {"place": value} if isinstance(value, str) else value
 
 
 def _startup_location(entry: dict, gazetteer: Gazetteer) -> Optional[dict]:

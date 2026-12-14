@@ -8,6 +8,7 @@ from flask import Flask, abort, jsonify, request, send_from_directory
 from PIL import UnidentifiedImageError
 
 from . import film
+from .chapters import build_chapters, travel_stats
 from .library import UNCHANGED, Library, PhotoNotFound, StorageFull
 from .places import Gazetteer
 
@@ -53,15 +54,40 @@ def create_app(data_dir: Path, public_port: int = 80) -> Flask:
             abort(404)
         return send_from_directory(library.root / kind, name, max_age=86400)
 
+    cache = {"revision": None, "state": None}
+
     @app.get("/api/state")
     def state():
-        snapshot = library.snapshot()
-        return jsonify(
-            photos=[public(p) for p in snapshot["photos"]],
-            card=snapshot["card"],
-            show_card=snapshot["show_card"],
-            address=_address(public_port),
-        )
+        revision = library.revision()
+        # The TV polls every few seconds; with thousands of photos, resending everything would swamp a Pi 3B.
+        if request.args.get("revision") == revision:
+            return jsonify(unchanged=True, revision=revision)
+        if cache["revision"] != revision:
+            snapshot = library.snapshot()
+            settings = snapshot["settings"]
+            chapters = build_chapters(snapshot["photos"], gazetteer, settings["home"])
+            cache["state"] = {
+                "revision": revision,
+                "photos": [public(p) for p in snapshot["photos"]],
+                "chapters": chapters,
+                "stats": travel_stats(snapshot["photos"], chapters),
+                "settings": settings,
+                "card": snapshot["card"],
+                "show_card": snapshot["show_card"],
+            }
+            cache["revision"] = revision
+        return jsonify(**cache["state"], address=_address(public_port))
+
+    @app.patch("/api/settings")
+    def settings():
+        body = request.get_json(silent=True) or {}
+        changes = {}
+        if "mode" in body:
+            changes["mode"] = body["mode"]
+        if "home" in body:
+            home = _manual_location(body["home"])
+            changes["home"] = {k: home[k] for k in ("name", "lat", "lon")} if home else None
+        return jsonify(library.update_settings(**changes))
 
     @app.get("/api/storage")
     def storage():

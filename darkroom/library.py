@@ -23,6 +23,8 @@ THUMB_QUALITY = 80
 RESERVED_FREE_BYTES = 1024**3
 ESTIMATED_PHOTO_BYTES = 1_100_000
 UNCHANGED = object()
+SLIDESHOW_MODES = ("places", "shuffle")
+DEFAULT_SETTINGS = {"mode": "places", "home": None}
 
 
 class PhotoNotFound(KeyError):
@@ -48,7 +50,7 @@ class Library:
         self._gazetteer = gazetteer
         self._lock = threading.RLock()
         self._loaded_mtime: Optional[float] = None
-        self._state = {"photos": [], "card": None, "show_card": False}
+        self._state = {"photos": [], "card": None, "show_card": False, "settings": dict(DEFAULT_SETTINGS)}
         self._reload_if_changed()
 
     def snapshot(self) -> dict:
@@ -154,6 +156,23 @@ class Library:
             "full": free < RESERVED_FREE_BYTES,
         }
 
+    def revision(self) -> str:
+        """Changes whenever photos, settings or the card change, so clients can skip unchanged polls."""
+        with self._lock:
+            self._reload_if_changed()
+            return str(self._index.stat().st_mtime_ns) if self._index.exists() else "0"
+
+    def update_settings(self, *, mode=UNCHANGED, home=UNCHANGED) -> dict:
+        with self._lock:
+            self._reload_if_changed()
+            settings = self._state["settings"]
+            if mode is not UNCHANGED and mode in SLIDESHOW_MODES:
+                settings["mode"] = mode
+            if home is not UNCHANGED:
+                settings["home"] = home
+            self._save()
+            return dict(settings)
+
     def set_card(self, card: dict) -> None:
         with self._lock:
             self._reload_if_changed()
@@ -199,6 +218,7 @@ class Library:
         mtime = self._index.stat().st_mtime
         if mtime != self._loaded_mtime:
             self._state = json.loads(self._index.read_text("utf-8"))
+            self._state.setdefault("settings", dict(DEFAULT_SETTINGS))
             self._loaded_mtime = mtime
 
     def _save(self) -> None:

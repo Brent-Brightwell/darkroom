@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 import re
 import unicodedata
 from dataclasses import dataclass
@@ -78,20 +79,38 @@ class Gazetteer:
     def nearest(self, lat: float, lon: float) -> Optional[Place]:
         if not self.places:
             return None
-        lat_r, lon_r = np.radians(lat), np.radians(lon)
-        a = (
-            np.sin((self._lat - lat_r) / 2) ** 2
-            + np.cos(lat_r) * np.cos(self._lat) * np.sin((self._lon - lon_r) / 2) ** 2
-        )
-        distances = 2 * EARTH_RADIUS_KM * np.arcsin(np.sqrt(a))
+        distances = self._distances_km(lat, lon)
         closest = int(np.argmin(distances))
         if distances[closest] > NEAREST_MAX_KM:
             return None
         # Prefer "Lisbon" over the neighbourhood the photo was taken in: places are sorted by
         # population, so the first one in the metro radius is the best-known name. Stay in the
         # same country so Monaco doesn't become Nice.
-        country = self.places[closest].country
-        for index in np.flatnonzero(distances <= METRO_RADIUS_KM):
+        return self.largest_near(lat, lon, METRO_RADIUS_KM, self.places[closest].country, distances)
+
+    def largest_near(
+        self, lat: float, lon: float, radius_km: float, country: str, distances: Optional[np.ndarray] = None
+    ) -> Optional[Place]:
+        if not self.places:
+            return None
+        if distances is None:
+            distances = self._distances_km(lat, lon)
+        for index in np.flatnonzero(distances <= radius_km):
             if self.places[index].country == country:
                 return self.places[index]
-        return self.places[closest]
+        closest = int(np.argmin(distances))
+        return self.places[closest] if distances[closest] <= radius_km else None
+
+    def _distances_km(self, lat: float, lon: float) -> np.ndarray:
+        lat_r, lon_r = np.radians(lat), np.radians(lon)
+        a = (
+            np.sin((self._lat - lat_r) / 2) ** 2
+            + np.cos(lat_r) * np.cos(self._lat) * np.sin((self._lon - lon_r) / 2) ** 2
+        )
+        return 2 * EARTH_RADIUS_KM * np.arcsin(np.sqrt(a))
+
+
+def distance_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
+    lat1, lon1, lat2, lon2 = map(math.radians, (lat1, lon1, lat2, lon2))
+    a = math.sin((lat2 - lat1) / 2) ** 2 + math.cos(lat1) * math.cos(lat2) * math.sin((lon2 - lon1) / 2) ** 2
+    return 2 * EARTH_RADIUS_KM * math.asin(min(1.0, math.sqrt(a)))
