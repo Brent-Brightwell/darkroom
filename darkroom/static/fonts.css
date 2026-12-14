@@ -1,0 +1,17 @@
+@font-face {
+  font-family: "Darkroom Typewriter";
+  src: url("/static/fonts/typewriter.ttf") format("truetype");
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Darkroom Hand";
+  src: url("/static/fonts/hand.ttf") format("truetype");
+  font-display: swap;
+}
+
+:root {
+  --font-typewriter: "Darkroom Typewriter", "American Typewriter", "Courier New", "DejaVu Sans Mono", monospace;
+  --font-hand: "Darkroom Hand", "Bradley Hand", "Marker Felt", cursive;
+  --font-serif: "Georgia", "DejaVu Serif", serif;
+}
