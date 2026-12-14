@@ -11,9 +11,8 @@ offline on the Pi.
 ## Develop on the Mac
 
 ```bash
-python3 -m venv .venv
-.venv/bin/pip install -r requirements.txt
-.venv/bin/python -m darkroom serve --port 8000
+uv sync
+uv run darkroom serve --port 8000
 ```
 
 Open `http://localhost:8000` to upload and `http://localhost:8000/frame?speed=4` to watch the
@@ -24,7 +23,7 @@ slideshow at 4x speed. Photos are stored in `var/` (git-ignored).
 Copy `seed/seed.example.json` to `seed/seed.json`, put the photos next to it, then:
 
 ```bash
-.venv/bin/python -m darkroom seed seed/seed.json --reset
+uv run darkroom seed seed/seed.json --reset
 ```
 
 Per photo: `file` (required), `stock` (one of `kodachrome64`, `portra400`, `trix400`, `polaroid`,
@@ -40,7 +39,8 @@ never reach GitHub.
 1. Flash **Raspberry Pi OS (64-bit) with desktop** using Raspberry Pi Imager. In its settings, set
    hostname `darkroom`, a username and password, your Wi-Fi, and enable SSH.
 2. From the Mac: `./deploy/push.sh <user>@darkroom.local`
-3. On the Pi (`ssh <user>@darkroom.local`): `cd ~/darkroom && ./deploy/install.sh`
+3. On the Pi (`ssh <user>@darkroom.local`): `cd ~/darkroom && ./deploy/install.sh`. It installs
+   [uv](https://docs.astral.sh/uv/) if missing and builds `.venv` from `uv.lock`.
 4. Load the seed with the command `install.sh` prints, then `sudo reboot`.
 
 `install.sh` creates `~/.config/labwc/autostart`, which replaces the system labwc autostart: no
@@ -51,8 +51,8 @@ Print `docs/setup-card.html` (6x4in) and fill in the username and password for t
 ## Rebuilding the bundled map and city data
 
 ```bash
-.venv/bin/python tools/build_map.py vendor/ne_110m_admin_0_countries.geojson
-.venv/bin/python tools/build_places.py vendor/cities15000.txt vendor/countryInfo.txt
+uv run python tools/build_map.py vendor/ne_110m_admin_0_countries.geojson
+uv run python tools/build_places.py vendor/cities15000.txt vendor/countryInfo.txt
 ```
 
 ## Credits

@@ -8,10 +8,12 @@ RUN_USER="$(id -un)"
 
 echo "==> Python environment"
 sudo apt-get update
-sudo apt-get install -y python3-venv curl
-python3 -m venv "$REPO_DIR/.venv"
-"$REPO_DIR/.venv/bin/pip" install --upgrade pip
-"$REPO_DIR/.venv/bin/pip" install -r "$REPO_DIR/requirements.txt"
+sudo apt-get install -y curl
+if ! command -v uv >/dev/null && [ ! -x "$HOME/.local/bin/uv" ]; then
+  curl -LsSf https://astral.sh/uv/install.sh | sh
+fi
+UV="$(command -v uv || echo "$HOME/.local/bin/uv")"
+(cd "$REPO_DIR" && "$UV" sync --frozen --no-dev)
 mkdir -p "$DATA_DIR"
 
 echo "==> Server service"
