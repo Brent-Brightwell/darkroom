@@ -20,10 +20,10 @@ slideshow at 4x speed. Photos are stored in `var/` (git-ignored).
 
 ## Preload photos and the Christmas card
 
-Copy `seed/seed.example.json` to `seed/seed.json`, put the photos next to it, then:
+Copy `startup/startup.example.json` to `startup/startup.json`, put the photos next to it, then:
 
 ```bash
-uv run darkroom seed seed/seed.json --reset
+uv run darkroom startup startup/startup.json --reset
 ```
 
 Per photo: `file` (required), `stock` (one of `kodachrome64`, `portra400`, `trix400`, `polaroid`,
@@ -31,7 +31,7 @@ Per photo: `file` (required), `stock` (one of `kodachrome64`, `portra400`, `trix
 (date stamp, default `true`), and a location: `place` (a city search like `"Lisbon, Portugal"`)
 or `lat`/`lon`. Without a location the photo's GPS data is used, if any.
 
-Everything in `seed/` except the example is git-ignored, so personal photos and the card message
+Everything in `startup/` except the example is git-ignored, so personal photos and the card message
 never reach GitHub.
 
 ## Set up the Pi
@@ -41,7 +41,7 @@ never reach GitHub.
 2. From the Mac: `./deploy/push.sh <user>@darkroom.local`
 3. On the Pi (`ssh <user>@darkroom.local`): `cd ~/darkroom && ./deploy/install.sh`. It installs
    [uv](https://docs.astral.sh/uv/) if missing and builds `.venv` from `uv.lock`.
-4. Load the seed with the command `install.sh` prints, then `sudo reboot`.
+4. Load the startup photos with the command `install.sh` prints, then `sudo reboot`.
 
 `install.sh` creates `~/.config/labwc/autostart`, which replaces the system labwc autostart: no
 taskbar or desktop is started, only the full-screen frame.

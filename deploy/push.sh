@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run on the Mac: copies the repo (including the untracked seed/ photos) to the Pi over SSH.
+# Run on the Mac: copies the repo (including the untracked startup/ photos) to the Pi over SSH.
 # rsync instead of git clone, so the gift Pi never holds your GitHub credentials.
 set -euo pipefail
 

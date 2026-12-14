@@ -41,5 +41,5 @@ fi
 
 echo
 echo "Done. Load your photos with:"
-echo "  $REPO_DIR/.venv/bin/python -m darkroom seed $REPO_DIR/seed/seed.json --reset --data $DATA_DIR"
+echo "  $REPO_DIR/.venv/bin/python -m darkroom startup $REPO_DIR/startup/startup.json --reset --data $DATA_DIR"
 echo "Then reboot: sudo reboot"

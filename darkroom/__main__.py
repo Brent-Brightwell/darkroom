@@ -24,16 +24,16 @@ def main() -> None:
     serve.add_argument("--port", type=int, default=8000)
     serve.add_argument("--data", type=Path, default=DEFAULT_DATA)
 
-    seed = commands.add_parser("seed", help="Load photos and the card from a seed.json")
-    seed.add_argument("seed_file", type=Path)
-    seed.add_argument("--data", type=Path, default=DEFAULT_DATA)
-    seed.add_argument("--reset", action="store_true", help="Delete every photo first")
+    startup = commands.add_parser("startup", help="Load the starting photos and card from a startup.json")
+    startup.add_argument("startup_file", type=Path)
+    startup.add_argument("--data", type=Path, default=DEFAULT_DATA)
+    startup.add_argument("--reset", action="store_true", help="Delete every photo first")
 
     args = parser.parse_args()
     if args.command == "serve":
         run_server(args.host, args.port, args.data)
     else:
-        load_seed(args.seed_file, args.data, args.reset)
+        load_startup(args.startup_file, args.data, args.reset)
 
 
 def run_server(host: str, port: int, data: Path) -> None:
@@ -47,8 +47,8 @@ def run_server(host: str, port: int, data: Path) -> None:
     serve(app, host=host, port=port, threads=4)
 
 
-def load_seed(seed_file: Path, data: Path, reset: bool) -> None:
-    spec = json.loads(seed_file.read_text("utf-8"))
+def load_startup(startup_file: Path, data: Path, reset: bool) -> None:
+    spec = json.loads(startup_file.read_text("utf-8"))
     gazetteer = Gazetteer()
     library = Library(data, gazetteer)
     entries = spec.get("photos", [])
@@ -56,19 +56,19 @@ def load_seed(seed_file: Path, data: Path, reset: bool) -> None:
     unknown = [e["stock"] for e in entries if e.get("stock") and e["stock"] not in film.STOCKS]
     if unknown:
         sys.exit(f"Unknown stock(s) {unknown}. Choose from: {', '.join(film.STOCKS)}")
-    missing = [e["file"] for e in entries if not (seed_file.parent / e["file"]).exists()]
+    missing = [e["file"] for e in entries if not (startup_file.parent / e["file"]).exists()]
     if missing:
-        sys.exit(f"Missing photo file(s) next to {seed_file.name}: {missing}")
+        sys.exit(f"Missing photo file(s) next to {startup_file.name}: {missing}")
 
     if reset:
         library.reset()
     for entry in entries:
         record = library.add(
-            (seed_file.parent / entry["file"]).read_bytes(),
+            (startup_file.parent / entry["file"]).read_bytes(),
             stock=entry.get("stock"),
             caption=entry.get("caption", ""),
             stamp=entry.get("stamp", True),
-            location=_seed_location(entry, gazetteer),
+            location=_startup_location(entry, gazetteer),
             taken=date.fromisoformat(entry["date"]) if entry.get("date") else None,
         )
         place = record["location"]["name"] if record["location"] else "no location"
@@ -78,7 +78,7 @@ def load_seed(seed_file: Path, data: Path, reset: bool) -> None:
         print("  Christmas card queued for the next time the frame starts.")
 
 
-def _seed_location(entry: dict, gazetteer: Gazetteer) -> Optional[dict]:
+def _startup_location(entry: dict, gazetteer: Gazetteer) -> Optional[dict]:
     if "lat" in entry and "lon" in entry:
         name = entry.get("place") or f"{entry['lat']:.3f}, {entry['lon']:.3f}"
         return {"name": name, "lat": float(entry["lat"]), "lon": float(entry["lon"]), "source": "manual"}

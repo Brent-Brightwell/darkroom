@@ -159,7 +159,7 @@ class Library:
         developed.save(self.developed / f"{record['id']}.jpg", quality=88)
         film.thumbnail(developed).save(self.thumbs / f"{record['id']}.jpg", quality=80)
 
-    # The seed CLI writes the index while the server is running, so re-read whenever it changed on disk.
+    # The startup CLI writes the index while the server is running, so re-read whenever it changed on disk.
     def _reload_if_changed(self) -> None:
         if not self._index.exists():
             return

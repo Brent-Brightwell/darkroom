@@ -11,5 +11,5 @@ var/
 vendor/
 
 # Personal photos and the card message stay off GitHub
-seed/*
-!seed/seed.example.json
+startup/*
+!startup/startup.example.json
