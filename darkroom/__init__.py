@@ -1,0 +1,152 @@
+from __future__ import annotations
+
+import socket
+from pathlib import Path
+from typing import Optional
+
+from flask import Flask, abort, jsonify, request, send_from_directory
+from PIL import UnidentifiedImageError
+
+from . import film
+from .library import UNCHANGED, Library, PhotoNotFound
+from .places import Gazetteer
+
+try:
+    from pillow_heif import register_heif_opener
+
+    register_heif_opener()
+except ImportError:
+    pass
+
+MAX_UPLOAD_BYTES = 60 * 1024 * 1024
+MEDIA_KINDS = ("developed", "thumbs")
+
+
+def create_app(data_dir: Path, public_port: int = 80) -> Flask:
+    app = Flask(__name__, static_folder="static", static_url_path="/static")
+    app.config["MAX_CONTENT_LENGTH"] = MAX_UPLOAD_BYTES
+    gazetteer = Gazetteer()
+    library = Library(data_dir, gazetteer)
+
+    def public(record: dict) -> dict:
+        stock = film.STOCKS[record["stock"]]
+        version = record["version"]
+        return {
+            **record,
+            "stock_name": stock.name,
+            "instant": stock.instant,
+            "image": f"/media/developed/{record['id']}.jpg?v={version}",
+            "thumb": f"/media/thumbs/{record['id']}.jpg?v={version}",
+        }
+
+    @app.get("/")
+    def upload_page():
+        return send_from_directory(app.static_folder, "upload.html")
+
+    @app.get("/frame")
+    def frame_page():
+        return send_from_directory(app.static_folder, "frame.html")
+
+    @app.get("/media/<kind>/<name>")
+    def media(kind: str, name: str):
+        if kind not in MEDIA_KINDS:
+            abort(404)
+        return send_from_directory(library.root / kind, name, max_age=86400)
+
+    @app.get("/api/state")
+    def state():
+        snapshot = library.snapshot()
+        return jsonify(
+            photos=[public(p) for p in snapshot["photos"]],
+            card=snapshot["card"],
+            show_card=snapshot["show_card"],
+            address=_address(public_port),
+        )
+
+    @app.get("/api/stocks")
+    def stocks():
+        return jsonify([{"key": s.key, "name": s.name} for s in film.STOCKS.values()])
+
+    @app.get("/api/places")
+    def places():
+        query = request.args.get("q", "")
+        return jsonify([p.as_location("manual") for p in gazetteer.search(query)])
+
+    @app.post("/api/photos")
+    def upload():
+        upload_file = request.files.get("photo")
+        if upload_file is None:
+            return jsonify(error="No photo in the upload."), 400
+        try:
+            record = library.add(
+                upload_file.read(),
+                stock=request.form.get("stock") or None,
+                caption=request.form.get("caption", ""),
+                stamp=request.form.get("stamp", "1") == "1",
+            )
+        except UnidentifiedImageError:
+            return jsonify(error="That file isn't a photo Darkroom can read."), 415
+        return jsonify(public(record)), 201
+
+    @app.patch("/api/photos/<photo_id>")
+    def edit(photo_id: str):
+        body = request.get_json(silent=True) or {}
+        changes = {key: body[key] for key in ("caption", "stock", "stamp") if key in body}
+        if "location" in body:
+            changes["location"] = _manual_location(body["location"])
+        return jsonify(public(library.update(photo_id, **changes)))
+
+    @app.delete("/api/photos/<photo_id>")
+    def remove(photo_id: str):
+        library.delete(photo_id)
+        return "", 204
+
+    @app.post("/api/card/show")
+    def show_card():
+        library.set_card_visible(True)
+        return "", 204
+
+    @app.post("/api/card/seen")
+    def card_seen():
+        library.set_card_visible(False)
+        return "", 204
+
+    @app.errorhandler(PhotoNotFound)
+    def missing_photo(_error):
+        return jsonify(error="That photo is no longer on the frame."), 404
+
+    @app.errorhandler(413)
+    def too_large(_error):
+        return jsonify(error="That photo is too large (60 MB max)."), 413
+
+    return app
+
+
+def _manual_location(value) -> Optional[dict]:
+    if not value:
+        return None
+    try:
+        lat, lon = float(value["lat"]), float(value["lon"])
+    except (KeyError, TypeError, ValueError):
+        abort(400)
+    if not (-90 <= lat <= 90 and -180 <= lon <= 180):
+        abort(400)
+    return {"name": str(value.get("name") or f"{lat:.3f}, {lon:.3f}"), "lat": lat, "lon": lon, "source": "manual"}
+
+
+def _address(port: int) -> dict:
+    host = socket.gethostname().split(".")[0].lower()
+    suffix = "" if port == 80 else f":{port}"
+    return {"url": f"http://{host}.local{suffix}", "ip": _lan_ip(), "port": port}
+
+
+def _lan_ip() -> Optional[str]:
+    probe = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        # connect() on UDP only picks a route; no packet is sent.
+        probe.connect(("10.255.255.255", 1))
+        return probe.getsockname()[0]
+    except OSError:
+        return None
+    finally:
+        probe.close()
