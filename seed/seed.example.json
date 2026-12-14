@@ -1,0 +1,33 @@
+{
+  "card": {
+    "title": "Merry Christmas",
+    "message": "Every trip we've taken, on one wall.\nHere's to filling the rest of the map.",
+    "from": "Your name"
+  },
+  "photos": [
+    {
+      "file": "lisbon-group.jpg",
+      "stock": "portra400",
+      "caption": "The whole crew, finally in one place",
+      "place": "Lisbon, Portugal",
+      "date": "2024-07-14"
+    },
+    {
+      "file": "road-trip.jpg",
+      "stock": "kodachrome64",
+      "caption": "Somewhere on the way"
+    },
+    {
+      "file": "night-market.jpg",
+      "stock": "cinestill800t",
+      "lat": 13.7563,
+      "lon": 100.5018,
+      "place": "Bangkok"
+    },
+    {
+      "file": "polaroid-moment.jpg",
+      "stock": "polaroid",
+      "caption": "Don't blink"
+    }
+  ]
+}

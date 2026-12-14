@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# Run on the Pi, as the desktop user, from inside the copied repo: ./deploy/install.sh
+set -euo pipefail
+
+REPO_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+DATA_DIR="${DARKROOM_DATA:-$HOME/darkroom-data}"
+RUN_USER="$(id -un)"
+
+echo "==> Python environment"
+sudo apt-get update
+sudo apt-get install -y python3-venv curl
+python3 -m venv "$REPO_DIR/.venv"
+"$REPO_DIR/.venv/bin/pip" install --upgrade pip
+"$REPO_DIR/.venv/bin/pip" install -r "$REPO_DIR/requirements.txt"
+mkdir -p "$DATA_DIR"
+
+echo "==> Server service"
+sed -e "s|@USER@|$RUN_USER|g" -e "s|@REPO@|$REPO_DIR|g" -e "s|@DATA@|$DATA_DIR|g" \
+  "$REPO_DIR/deploy/darkroom.service" | sudo tee /etc/systemd/system/darkroom.service >/dev/null
+sudo systemctl daemon-reload
+sudo systemctl enable --now darkroom.service
+
+echo "==> Desktop: autologin, labwc, no screen blanking"
+sudo raspi-config nonint do_boot_behaviour B4
+sudo raspi-config nonint do_wayland W3 || true
+sudo raspi-config nonint do_blanking 1
+if [ "$(hostname)" != "darkroom" ]; then
+  sudo raspi-config nonint do_hostname darkroom
+fi
+
+echo "==> Kiosk autostart"
+chmod +x "$REPO_DIR/deploy/kiosk.sh"
+mkdir -p "$HOME/.config/labwc"
+AUTOSTART="$HOME/.config/labwc/autostart"
+touch "$AUTOSTART"
+if ! grep -q "deploy/kiosk.sh" "$AUTOSTART"; then
+  echo "$REPO_DIR/deploy/kiosk.sh &" >> "$AUTOSTART"
+fi
+
+echo
+echo "Done. Load your photos with:"
+echo "  $REPO_DIR/.venv/bin/python -m darkroom seed $REPO_DIR/seed/seed.json --reset --data $DATA_DIR"
+echo "Then reboot: sudo reboot"

@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Darkroom setup card</title>
+  <style>
+    @page { size: 6in 4in; margin: 0; }
+    body { margin: 0; background: #ddd; font-family: "American Typewriter", "Courier New", monospace; }
+    .card {
+      width: 6in; height: 4in; margin: 0.5in auto; padding: 0.35in 0.4in;
+      box-sizing: border-box; background: #efe4cc; color: #3b2a1a;
+      border: 1px solid #c9b088; position: relative;
+    }
+    @media print { body { background: none; } .card { margin: 0; border: 0; } }
+    h1 { margin: 0; font-family: Georgia, serif; font-weight: normal; font-size: 26pt; color: #b3261e; }
+    .kicker { margin: 0 0 4pt; font-size: 8pt; letter-spacing: 0.4em; text-transform: uppercase; color: #7a5a32; }
+    ol { margin: 12pt 0 0; padding-left: 16pt; font-size: 9.5pt; line-height: 1.45; }
+    li { margin-bottom: 5pt; }
+    code { background: rgba(122, 90, 50, 0.12); padding: 0 3pt; }
+    .footer { position: absolute; left: 0.4in; right: 0.4in; bottom: 0.25in; font-size: 7.5pt; color: #7a5a32; }
+    .fill { display: inline-block; min-width: 1.1in; border-bottom: 1px solid #7a5a32; }
+  </style>
+</head>
+<body>
+  <article class="card">
+    <p class="kicker">Developing instructions</p>
+    <h1>Darkroom</h1>
+    <ol>
+      <li>Plug it into a TV with HDMI, then power. It boots straight into the slideshow.</li>
+      <li>Join your Wi-Fi: plug in a keyboard, press <code>Ctrl+Alt+F2</code>, log in
+        (user <span class="fill"></span> password <span class="fill"></span>), run
+        <code>sudo nmtui</code> → <em>Activate a connection</em>, then <code>sudo reboot</code>.</li>
+      <li>On your phone, open <code>http://darkroom.local</code> and develop a roll.
+        Turn on <em>Options → Location</em> in the iPhone photo picker so photos land on the map.</li>
+      <li>New photos show up next on the TV. Every few photos, the map flies to where you were.</li>
+    </ol>
+    <p class="footer">SSH is on too: <code>ssh &lt;user&gt;@darkroom.local</code>. Code lives in <code>~/darkroom</code>.</p>
+  </article>
+</body>
+</html>
