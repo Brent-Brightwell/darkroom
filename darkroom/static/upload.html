@@ -13,6 +13,7 @@
     <p class="safelight" aria-hidden="true"></p>
     <h1>Darkroom</h1>
     <p class="tagline">Drop off your film. It'll be on the wall in a minute.</p>
+    <p class="stats" id="stats"></p>
   </header>
 
   <main>
@@ -45,6 +46,21 @@
       <button class="primary" id="develop-button" type="submit" disabled>Develop</button>
       <ol class="progress" id="progress"></ol>
     </form>
+
+    <section class="panel settings">
+      <fieldset>
+        <legend>Slideshow</legend>
+        <div class="segmented" id="mode-picker">
+          <label><input type="radio" name="mode" value="places"><span>By place</span></label>
+          <label><input type="radio" name="mode" value="shuffle"><span>Shuffle all</span></label>
+        </div>
+      </fieldset>
+      <div class="field home-field">
+        <span>Home <em id="home-name"></em></span>
+        <input id="home-search" type="search" placeholder="Search your home city" autocomplete="off">
+        <ul class="place-results" id="home-results"></ul>
+      </div>
+    </section>
 
     <section class="gallery-section">
       <header class="gallery-header">

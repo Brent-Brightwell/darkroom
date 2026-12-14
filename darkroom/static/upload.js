@@ -16,6 +16,11 @@ const photoCount = document.getElementById("photo-count");
 const cardButton = document.getElementById("card-button");
 const printTemplate = document.getElementById("print-template");
 const storageLine = document.getElementById("storage");
+const statsLine = document.getElementById("stats");
+const modePicker = document.getElementById("mode-picker");
+const homeName = document.getElementById("home-name");
+const homeSearch = document.getElementById("home-search");
+const homeResults = document.getElementById("home-results");
 
 let stocks = [];
 let cardIsFull = false;
@@ -217,6 +222,8 @@ async function loadGallery() {
   const photos = [...state.photos].reverse();
   photoCount.textContent = photos.length ? `(${photos.length})` : "";
   cardButton.hidden = !state.card;
+  renderStats(state.stats);
+  renderSettings(state.settings);
   if (photos.length === 0) {
     const empty = document.createElement("p");
     empty.className = "empty-gallery";
@@ -235,6 +242,82 @@ cardButton.addEventListener("click", async () => {
 
 photoInput.addEventListener("change", updateFileCount);
 form.addEventListener("submit", developRoll);
+
+function renderStats(stats) {
+  if (!stats || stats.photos === 0) {
+    statsLine.textContent = "";
+    return;
+  }
+  const count = (n, one, many) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
+  const parts = [
+    count(stats.photos, "photo", "photos"),
+    count(stats.places, "place", "places"),
+    count(stats.countries, "country", "countries"),
+  ];
+  if (stats.furthest) parts.push(`furthest: ${stats.furthest.name.split(",")[0]}, ${stats.furthest.km.toLocaleString()} km`);
+  statsLine.textContent = parts.join(" · ");
+}
+
+function renderSettings(settings) {
+  const radio = modePicker.querySelector(`input[value="${settings.mode}"]`);
+  if (radio) radio.checked = true;
+  homeName.textContent = settings.home ? settings.home.name : "(not set)";
+}
+
+function saveSettings(changes) {
+  return api("/api/settings", {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(changes),
+  });
+}
+
+modePicker.addEventListener("change", (event) => saveSettings({ mode: event.target.value }));
+
+wirePlaceSearch(homeSearch, homeResults, async (place) => {
+  await saveSettings({ home: place });
+  homeSearch.value = "";
+  homeResults.replaceChildren();
+  await loadGallery();
+});
+
+function renderStats(stats) {
+  if (!stats || stats.photos === 0) {
+    statsLine.textContent = "";
+    return;
+  }
+  const count = (n, one, many) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
+  const parts = [
+    count(stats.photos, "photo", "photos"),
+    count(stats.places, "place", "places"),
+    count(stats.countries, "country", "countries"),
+  ];
+  if (stats.furthest) parts.push(`furthest: ${stats.furthest.name.split(",")[0]}, ${stats.furthest.km.toLocaleString()} km`);
+  statsLine.textContent = parts.join(" · ");
+}
+
+function renderSettings(settings) {
+  const radio = modePicker.querySelector(`input[value="${settings.mode}"]`);
+  if (radio) radio.checked = true;
+  homeName.textContent = settings.home ? settings.home.name : "(not set)";
+}
+
+function saveSettings(changes) {
+  return api("/api/settings", {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(changes),
+  });
+}
+
+modePicker.addEventListener("change", (event) => saveSettings({ mode: event.target.value }));
+
+wirePlaceSearch(homeSearch, homeResults, async (place) => {
+  await saveSettings({ home: place });
+  homeSearch.value = "";
+  homeResults.replaceChildren();
+  await loadGallery();
+});
 
 (async () => {
   stocks = await api("/api/stocks");
