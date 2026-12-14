@@ -9,7 +9,7 @@ from .places import Gazetteer, distance_km
 
 SOMEWHERE_ID = "somewhere"
 SOMEWHERE_NAME = "Somewhere in the world"
-CLUSTER_RADIUS_KM = 50.0
+CLUSTER_RADIUS_KM = 40.0
 KM_PER_DEGREE_LAT = 111.0
 GridCell = Tuple[int, int]
 
