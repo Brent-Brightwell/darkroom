@@ -1,0 +1,62 @@
+# Darkroom
+
+A Raspberry Pi 3B photo frame for a TV. Photos uploaded from a phone get "developed" in a vintage
+film stock (Kodachrome 64, Portra 400, Tri-X 400, Polaroid, CineStill 800T) and join a slideshow.
+Every six photos, a vintage world map flies to where the last photo was taken. Everything runs
+offline on the Pi.
+
+- `http://darkroom.local/`: upload page (phone)
+- `http://darkroom.local/frame`: slideshow (TV, opened by the kiosk at boot)
+
+## Develop on the Mac
+
+```bash
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+.venv/bin/python -m darkroom serve --port 8000
+```
+
+Open `http://localhost:8000` to upload and `http://localhost:8000/frame?speed=4` to watch the
+slideshow at 4x speed. Photos are stored in `var/` (git-ignored).
+
+## Preload photos and the Christmas card
+
+Copy `seed/seed.example.json` to `seed/seed.json`, put the photos next to it, then:
+
+```bash
+.venv/bin/python -m darkroom seed seed/seed.json --reset
+```
+
+Per photo: `file` (required), `stock` (one of `kodachrome64`, `portra400`, `trix400`, `polaroid`,
+`cinestill800t`; random if omitted), `caption`, `date` (`YYYY-MM-DD`, overrides EXIF), `stamp`
+(date stamp, default `true`), and a location: `place` (a city search like `"Lisbon, Portugal"`)
+or `lat`/`lon`. Without a location the photo's GPS data is used, if any.
+
+Everything in `seed/` except the example is git-ignored, so personal photos and the card message
+never reach GitHub.
+
+## Set up the Pi
+
+1. Flash **Raspberry Pi OS (64-bit) with desktop** using Raspberry Pi Imager. In its settings, set
+   hostname `darkroom`, a username and password, your Wi-Fi, and enable SSH.
+2. From the Mac: `./deploy/push.sh <user>@darkroom.local`
+3. On the Pi (`ssh <user>@darkroom.local`): `cd ~/darkroom && ./deploy/install.sh`
+4. Load the seed with the command `install.sh` prints, then `sudo reboot`.
+
+`install.sh` creates `~/.config/labwc/autostart`, which replaces the system labwc autostart: no
+taskbar or desktop is started, only the full-screen frame.
+
+Print `docs/setup-card.html` (6x4in) and fill in the username and password for the gift box.
+
+## Rebuilding the bundled map and city data
+
+```bash
+.venv/bin/python tools/build_map.py vendor/ne_110m_admin_0_countries.geojson
+.venv/bin/python tools/build_places.py vendor/cities15000.txt vendor/countryInfo.txt
+```
+
+## Credits
+
+- Map: [Natural Earth](https://www.naturalearthdata.com/), public domain.
+- City data: [GeoNames](https://www.geonames.org/), CC BY 4.0.
+- Fonts in `darkroom/static/fonts/`: Special Elite (Apache 2.0) and Caveat (SIL OFL 1.1).
