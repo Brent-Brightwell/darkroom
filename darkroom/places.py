@@ -84,8 +84,14 @@ class Gazetteer:
             + np.cos(lat_r) * np.cos(self._lat) * np.sin((self._lon - lon_r) / 2) ** 2
         )
         distances = 2 * EARTH_RADIUS_KM * np.arcsin(np.sqrt(a))
+        closest = int(np.argmin(distances))
+        if distances[closest] > NEAREST_MAX_KM:
+            return None
         # Prefer "Lisbon" over the neighbourhood the photo was taken in: places are sorted by
-        # population, so the first one in the metro radius is the best-known name.
-        in_metro = np.flatnonzero(distances <= METRO_RADIUS_KM)
-        index = int(in_metro[0]) if in_metro.size else int(np.argmin(distances))
-        return self.places[index] if distances[index] <= NEAREST_MAX_KM else None
+        # population, so the first one in the metro radius is the best-known name. Stay in the
+        # same country so Monaco doesn't become Nice.
+        country = self.places[closest].country
+        for index in np.flatnonzero(distances <= METRO_RADIUS_KM):
+            if self.places[index].country == country:
+                return self.places[index]
+        return self.places[closest]

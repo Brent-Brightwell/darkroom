@@ -26,7 +26,8 @@ class Library:
     """Photos on disk plus a JSON index, shared by the web server and CLI commands."""
 
     def __init__(self, root: Path, gazetteer: Gazetteer):
-        self.root = Path(root)
+        # Flask resolves relative media folders against the package directory, not the cwd.
+        self.root = Path(root).resolve()
         self.originals = self.root / "originals"
         self.developed = self.root / "developed"
         self.thumbs = self.root / "thumbs"
