@@ -36,7 +36,8 @@ never reach GitHub.
 
 ## Set up the Pi
 
-1. Flash **Raspberry Pi OS (64-bit) with desktop** using Raspberry Pi Imager. In its settings, set
+1. Flash **Raspberry Pi OS (64-bit)** (the standard desktop image, not "Full", which adds ~3 GB of
+   office apps) using Raspberry Pi Imager. In its settings, set
    hostname `darkroom`, a username and password, your Wi-Fi, and enable SSH.
 2. From the Mac: `./deploy/push.sh <user>@darkroom.local`
 3. On the Pi (`ssh <user>@darkroom.local`): `cd ~/darkroom && ./deploy/install.sh`. It installs

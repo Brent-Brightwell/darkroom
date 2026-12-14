@@ -8,7 +8,7 @@ from flask import Flask, abort, jsonify, request, send_from_directory
 from PIL import UnidentifiedImageError
 
 from . import film
-from .library import UNCHANGED, Library, PhotoNotFound
+from .library import UNCHANGED, Library, PhotoNotFound, StorageFull
 from .places import Gazetteer
 
 try:
@@ -63,6 +63,10 @@ def create_app(data_dir: Path, public_port: int = 80) -> Flask:
             address=_address(public_port),
         )
 
+    @app.get("/api/storage")
+    def storage():
+        return jsonify(library.storage())
+
     @app.get("/api/stocks")
     def stocks():
         return jsonify([{"key": s.key, "name": s.name} for s in film.STOCKS.values()])
@@ -114,6 +118,10 @@ def create_app(data_dir: Path, public_port: int = 80) -> Flask:
     @app.errorhandler(PhotoNotFound)
     def missing_photo(_error):
         return jsonify(error="That photo is no longer on the frame."), 404
+
+    @app.errorhandler(StorageFull)
+    def storage_full(_error):
+        return jsonify(error="The frame's memory card is full. Delete some photos to make room."), 507
 
     @app.errorhandler(413)
     def too_large(_error):

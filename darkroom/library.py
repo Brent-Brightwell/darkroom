@@ -4,6 +4,7 @@ import io
 import json
 import os
 import secrets
+import shutil
 import threading
 from datetime import date, datetime
 from pathlib import Path
@@ -14,11 +15,21 @@ from PIL import Image, ImageOps
 from . import exif, film
 from .places import Gazetteer
 
-ORIGINAL_EDGE = 2400
+ORIGINAL_EDGE = 1920
+ORIGINAL_QUALITY = 85
+DEVELOPED_QUALITY = 85
+THUMB_QUALITY = 80
+# A completely full SD card can corrupt index.json and crash the desktop, so keep a reserve.
+RESERVED_FREE_BYTES = 1024**3
+ESTIMATED_PHOTO_BYTES = 1_100_000
 UNCHANGED = object()
 
 
 class PhotoNotFound(KeyError):
+    pass
+
+
+class StorageFull(RuntimeError):
     pass
 
 
@@ -55,6 +66,8 @@ class Library:
         location: Optional[dict] = None,
         taken: Optional[date] = None,
     ) -> dict:
+        if self.free_bytes() < RESERVED_FREE_BYTES:
+            raise StorageFull()
         image = Image.open(io.BytesIO(data))
         taken = taken or exif.taken_date(image)
         coordinates = exif.gps_coordinates(image)
@@ -62,7 +75,7 @@ class Library:
         original.thumbnail((ORIGINAL_EDGE, ORIGINAL_EDGE), Image.LANCZOS)
 
         photo_id = secrets.token_hex(6)
-        original.save(self.originals / f"{photo_id}.jpg", quality=92)
+        original.save(self.originals / f"{photo_id}.jpg", quality=ORIGINAL_QUALITY)
         record = {
             "id": photo_id,
             "stock": stock if stock in film.STOCKS else film.random_stock_key(),
@@ -121,6 +134,26 @@ class Library:
         for photo in self.snapshot()["photos"]:
             self.delete(photo["id"])
 
+    def free_bytes(self) -> int:
+        return shutil.disk_usage(self.root).free
+
+    def storage(self) -> dict:
+        photo_count = len(self.snapshot()["photos"])
+        used = sum(
+            file.stat().st_size
+            for folder in (self.originals, self.developed, self.thumbs)
+            for file in folder.glob("*.jpg")
+        )
+        average = used / photo_count if photo_count else ESTIMATED_PHOTO_BYTES
+        free = self.free_bytes()
+        return {
+            "photos": photo_count,
+            "used_bytes": used,
+            "free_bytes": free,
+            "room_for": max(0, int((free - RESERVED_FREE_BYTES) / average)),
+            "full": free < RESERVED_FREE_BYTES,
+        }
+
     def set_card(self, card: dict) -> None:
         with self._lock:
             self._reload_if_changed()
@@ -156,8 +189,8 @@ class Library:
             stamp=record["stamp"],
             caption=record["caption"],
         )
-        developed.save(self.developed / f"{record['id']}.jpg", quality=88)
-        film.thumbnail(developed).save(self.thumbs / f"{record['id']}.jpg", quality=80)
+        developed.save(self.developed / f"{record['id']}.jpg", quality=DEVELOPED_QUALITY)
+        film.thumbnail(developed).save(self.thumbs / f"{record['id']}.jpg", quality=THUMB_QUALITY)
 
     # The startup CLI writes the index while the server is running, so re-read whenever it changed on disk.
     def _reload_if_changed(self) -> None:

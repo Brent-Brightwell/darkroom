@@ -30,6 +30,12 @@ if [ "$(hostname)" != "darkroom" ]; then
   sudo raspi-config nonint do_hostname darkroom
 fi
 
+echo "==> Keep the SD card free for photos"
+sudo mkdir -p /etc/systemd/journald.conf.d
+printf '[Journal]\nSystemMaxUse=50M\n' | sudo tee /etc/systemd/journald.conf.d/darkroom.conf >/dev/null
+sudo systemctl restart systemd-journald
+sudo apt-get clean
+
 echo "==> Kiosk autostart"
 chmod +x "$REPO_DIR/deploy/kiosk.sh"
 mkdir -p "$HOME/.config/labwc"

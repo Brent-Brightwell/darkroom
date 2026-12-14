@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Optional
 
 from . import create_app, film
-from .library import Library
+from .library import Library, StorageFull
 from .places import Gazetteer
 
 DEFAULT_DATA = Path(os.environ.get("DARKROOM_DATA", "var"))
@@ -63,14 +63,17 @@ def load_startup(startup_file: Path, data: Path, reset: bool) -> None:
     if reset:
         library.reset()
     for entry in entries:
-        record = library.add(
-            (startup_file.parent / entry["file"]).read_bytes(),
-            stock=entry.get("stock"),
-            caption=entry.get("caption", ""),
-            stamp=entry.get("stamp", True),
-            location=_startup_location(entry, gazetteer),
-            taken=date.fromisoformat(entry["date"]) if entry.get("date") else None,
-        )
+        try:
+            record = library.add(
+                (startup_file.parent / entry["file"]).read_bytes(),
+                stock=entry.get("stock"),
+                caption=entry.get("caption", ""),
+                stamp=entry.get("stamp", True),
+                location=_startup_location(entry, gazetteer),
+                taken=date.fromisoformat(entry["date"]) if entry.get("date") else None,
+            )
+        except StorageFull:
+            sys.exit(f"Memory card is full; stopped before {entry['file']}.")
         place = record["location"]["name"] if record["location"] else "no location"
         print(f"  {entry['file']}: {film.STOCKS[record['stock']].name}, {place}")
     if spec.get("card"):

@@ -15,8 +15,10 @@ const gallery = document.getElementById("gallery");
 const photoCount = document.getElementById("photo-count");
 const cardButton = document.getElementById("card-button");
 const printTemplate = document.getElementById("print-template");
+const storageLine = document.getElementById("storage");
 
 let stocks = [];
+let cardIsFull = false;
 
 async function api(path, options = {}) {
   const response = await fetch(path, options);
@@ -107,7 +109,21 @@ async function developRoll(event) {
 function updateFileCount() {
   const count = photoInput.files.length;
   fileCount.textContent = count === 0 ? "Nothing selected" : `${count} ${count === 1 ? "photo" : "photos"} ready`;
-  developButton.disabled = count === 0;
+  developButton.disabled = count === 0 || cardIsFull;
+}
+
+function formatGigabytes(bytes) {
+  return `${(bytes / 1e9).toFixed(1)} GB`;
+}
+
+async function loadStorage() {
+  const storage = await api("/api/storage");
+  cardIsFull = storage.full;
+  storageLine.classList.toggle("full", storage.full);
+  storageLine.textContent = storage.full
+    ? "The memory card is full. Delete some photos to make room for new ones."
+    : `${formatGigabytes(storage.free_bytes)} free · room for about ${storage.room_for.toLocaleString()} more photos`;
+  updateFileCount();
 }
 
 function stockOptions(currentKey) {
@@ -196,6 +212,7 @@ async function runOnPrint(print, action) {
 }
 
 async function loadGallery() {
+  loadStorage();
   const state = await api("/api/state");
   const photos = [...state.photos].reverse();
   photoCount.textContent = photos.length ? `(${photos.length})` : "";

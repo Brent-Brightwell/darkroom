@@ -165,6 +165,9 @@ input:focus, select:focus { outline: 2px solid var(--safelight); outline-offset:
   cursor: pointer;
 }
 
+.storage { margin: 6px 0 0; color: var(--muted); font-size: 13px; }
+.storage.full { color: var(--danger); }
+
 .gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px; margin-top: 16px; }
 
 .print {

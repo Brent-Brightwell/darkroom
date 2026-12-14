@@ -9,8 +9,10 @@ from typing import List, Optional, Sequence, Tuple, Union
 import numpy as np
 from PIL import Image, ImageChops, ImageDraw, ImageEnhance, ImageFilter, ImageFont, ImageOps
 
-LONG_EDGE = 1920
-INSTANT_EDGE = 1200
+# A Pi 3B never outputs more than 1080p, so anything larger only costs SD card space.
+SCREEN_SIZE = (1920, 1080)
+# Instant prints are 1.34x taller than the photo, so 800px keeps the whole print within 1080.
+INSTANT_EDGE = 800
 THUMB_EDGE = 480
 
 FONT_DIR = Path(__file__).parent / "static" / "fonts"
@@ -157,7 +159,7 @@ def _frame_for_stock(image: Image.Image, stock: FilmStock) -> Image.Image:
     if stock.instant:
         return ImageOps.fit(image, (INSTANT_EDGE, INSTANT_EDGE), Image.LANCZOS)
     resized = image.copy()
-    resized.thumbnail((LONG_EDGE, LONG_EDGE), Image.LANCZOS)
+    resized.thumbnail(SCREEN_SIZE, Image.LANCZOS)
     return resized
 
 
