@@ -13,3 +13,6 @@ vendor/
 # Personal photos and the card message stay off GitHub
 startup/*
 !startup/startup.example.json
+
+# Browser test artifacts
+.playwright-mcp/
