@@ -266,3 +266,85 @@ html, body {
 .empty p { font-size: 3vh; }
 .empty strong { color: var(--stamp); font-weight: normal; }
 .empty-ip { margin-top: 1.5vh; opacity: 0.6; font-size: 2.2vh; }
+
+/* Corkboard pins, home and route */
+
+.thumb-pin {
+  width: 6vh;
+  height: 7vh;
+  margin: -3.5vh 0 0 -3vh;
+  padding: 0.35vh 0.35vh 1.1vh;
+  background: #f3f0e8;
+  box-shadow: 0 0.3vh 0.8vh rgba(59, 42, 26, 0.45);
+  transform: scale(calc(1 / var(--zoom, 1))) rotate(var(--tilt, 0deg));
+}
+
+.thumb-pin img { display: block; width: 100%; height: 100%; object-fit: cover; }
+
+.thumb-pin.current {
+  width: 9vh;
+  height: 10.5vh;
+  margin: -5.25vh 0 0 -4.5vh;
+  z-index: 2;
+  outline: 0.35vh solid var(--pin-red);
+}
+
+.home-pin { color: var(--ink); width: 3.4vh; height: 3.4vh; margin: -1.7vh 0 0 -1.7vh; z-index: 1; }
+
+.routes {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.route {
+  fill: none;
+  stroke: var(--pin-red);
+  stroke-width: 2.5;
+  stroke-dasharray: 8 7;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.map-label[hidden] { display: none; }
+
+/* Globe */
+
+.globe { background: var(--paper); }
+
+.globe canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* "Somewhere in the world" title card */
+
+.title-card {
+  display: grid;
+  place-items: center;
+  text-align: center;
+  background: radial-gradient(ellipse at center, #f3e9d2 0%, #e3d2ae 65%, var(--paper-edge) 100%);
+  color: var(--ink);
+}
+
+.title-name {
+  margin: 2vh 0 1.5vh;
+  font-family: var(--font-serif);
+  font-size: 7vh;
+  font-weight: normal;
+  font-variant: small-caps;
+}
+
+.title-detail { font-size: 2.4vh; color: var(--sepia); letter-spacing: 0.2em; text-transform: uppercase; }
+
+.thumb-pin.current::after {
+  inset: auto;
+  left: 50%;
+  top: 50%;
+  width: 15vh;
+  height: 15vh;
+  margin: -7.5vh 0 0 -7.5vh;
+}

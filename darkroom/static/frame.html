@@ -20,10 +20,13 @@
     <section class="scene map" id="map-scene">
       <div class="map-canvas">
         <img src="/static/world.svg" alt="">
+        <svg class="routes" viewBox="0 0 3600 1420" preserveAspectRatio="none" aria-hidden="true">
+          <path class="route"/>
+        </svg>
         <div class="pins"></div>
       </div>
       <header class="map-label">
-        <p class="map-kicker">You are here</p>
+        <p class="map-kicker"></p>
         <h1 class="map-place"></h1>
         <p class="map-date"></p>
       </header>
@@ -36,6 +39,22 @@
         <path d="M0-44 L6 0 L0 0Z" fill="#b3261e"/>
         <text y="-30" text-anchor="middle" font-size="10" fill="currentColor">N</text>
       </svg>
+    </section>
+
+    <section class="scene globe" id="globe-scene">
+      <canvas width="960" height="540"></canvas>
+      <header class="map-label globe-label">
+        <p class="map-kicker">Next stop</p>
+        <h1 class="map-place"></h1>
+      </header>
+    </section>
+
+    <section class="scene title-card" id="title-scene">
+      <div class="title-inner">
+        <p class="map-kicker">Next roll</p>
+        <h1 class="title-name"></h1>
+        <p class="title-detail"></p>
+      </div>
     </section>
 
     <section class="scene card" id="card-scene">
@@ -69,6 +88,7 @@
       </div>
     </section>
   </main>
+  <script src="/static/globe.js"></script>
   <script src="/static/frame.js"></script>
 </body>
 </html>
