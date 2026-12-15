@@ -241,7 +241,7 @@ async function showPhoto(photo) {
   }
   slide.classList.toggle("instant", photo.instant);
   slide.querySelector(".text").textContent = photo.instant ? "" : photo.caption;
-  const chips = [photo.location && photo.location.name, Paper.monthYear(photo.taken || photo.added), photo.stock_name];
+  const chips = [photo.location && photo.location.name, Paper.monthYear(photo.taken || photo.added), !photo.original && photo.stock_name];
   slide.querySelector(".chips").replaceChildren(...chips.filter(Boolean).map((chip) => element("span", "chip", chip)));
   if (freshIds.delete(photo.id)) {
     restartAnimation(slide, "printing");
@@ -368,7 +368,7 @@ function filmCounts(chapter) {
   const counts = new Map();
   for (const id of chapter.photo_ids) {
     const photo = photoById(id);
-    if (photo) counts.set(photo.stock_name, (counts.get(photo.stock_name) || 0) + 1);
+    if (photo && !photo.original) counts.set(photo.stock_name, (counts.get(photo.stock_name) || 0) + 1);
   }
   return [...counts].sort((a, b) => b[1] - a[1]);
 }

@@ -181,6 +181,25 @@ legend {
 .stock[data-key="polaroid"] span::before { border: 5px solid #f3f0e8; border-bottom-width: 12px; }
 .stock[data-key="cinestill800t"] { --swatch: radial-gradient(circle at 70% 40%, #ff6a4a 0 10%, transparent 30%), linear-gradient(135deg, #0e2a3d, #2b5e73); }
 
+.stock-original { grid-column: 1 / -1; margin-top: 6px; }
+.stock-original span {
+  grid-template-columns: 44px 1fr;
+  align-items: center;
+  column-gap: 12px;
+  row-gap: 2px;
+  border-style: dashed;
+  background: transparent;
+}
+.stock-original span::before {
+  grid-row: span 2;
+  width: 44px;
+  background: #fff;
+  border: 1px solid var(--panel-edge);
+}
+.stock-original strong { font-size: 14px; }
+.stock-original small { color: var(--muted); font-size: 12px; }
+.stock-original input:checked + span { background: #fff; }
+
 .field { display: grid; gap: 6px; margin-top: 20px; font-size: 14px; }
 .field em { color: var(--muted); font-style: normal; }
 

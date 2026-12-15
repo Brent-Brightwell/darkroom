@@ -81,23 +81,31 @@ function patchPhoto(id, changes) {
   });
 }
 
+function stockChoice(stock, checked) {
+  const label = document.createElement("label");
+  label.className = stock.original ? "stock stock-original" : "stock";
+  label.dataset.key = stock.key;
+  const radio = document.createElement("input");
+  radio.type = "radio";
+  radio.name = "stock";
+  radio.value = stock.key;
+  radio.checked = checked;
+  const name = document.createElement("span");
+  if (stock.original) {
+    name.append(element("strong", "", "No film"), element("small", "", "Keep the photo as it is, no simulation"));
+  } else {
+    name.textContent = stock.name;
+  }
+  label.append(radio, name);
+  return label;
+}
+
 function renderStockPicker() {
-  const choices = [{ key: SURPRISE, name: "Surprise me" }, ...stocks];
+  const films = [{ key: SURPRISE, name: "Surprise me" }, ...stocks.filter((stock) => !stock.original)];
+  const originals = stocks.filter((stock) => stock.original);
   stockPicker.replaceChildren(
-    ...choices.map((stock, index) => {
-      const label = document.createElement("label");
-      label.className = "stock";
-      label.dataset.key = stock.key;
-      const radio = document.createElement("input");
-      radio.type = "radio";
-      radio.name = "stock";
-      radio.value = stock.key;
-      radio.checked = index === 0;
-      const name = document.createElement("span");
-      name.textContent = stock.name;
-      label.append(radio, name);
-      return label;
-    }),
+    ...films.map((stock, index) => stockChoice(stock, index === 0)),
+    ...originals.map((stock) => stockChoice(stock, false)),
   );
 }
 
