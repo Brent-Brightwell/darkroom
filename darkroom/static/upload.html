@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="/static/upload.css">
 </head>
 <body>
+  <div class="tab-panel" id="develop-tab">
   <header class="masthead">
     <p class="safelight" aria-hidden="true"></p>
     <h1>Darkroom</h1>
@@ -69,19 +70,59 @@
       </div>
     </section>
 
-    <section class="gallery-section">
-      <header class="gallery-header">
-        <h2>On the wall <span id="photo-count"></span></h2>
-        <button class="ghost" id="card-button" type="button" hidden>Show the Christmas card</button>
-      </header>
-      <p class="storage" id="storage"></p>
-      <div class="gallery" id="gallery"></div>
-    </section>
   </main>
+  </div>
+
+  <div class="tab-panel" id="wall-tab" hidden>
+    <header class="wall-header">
+      <div class="wall-title">
+        <h2>On the wall <span id="photo-count"></span></h2>
+        <div class="wall-buttons">
+          <button class="link" id="select-all" type="button" hidden>Select all</button>
+          <button class="pill" id="select-button" type="button">Select</button>
+        </div>
+      </div>
+      <div class="wall-tools">
+        <p class="storage" id="storage"></p>
+        <button class="ghost" id="card-button" type="button" hidden>Show the Christmas card</button>
+      </div>
+    </header>
+    <div class="grid" id="grid"></div>
+    <p class="empty-gallery" id="empty-wall" hidden>Nothing on the wall yet. Develop a roll on the Develop tab.</p>
+  </div>
+
+  <nav class="tab-bar" id="tab-bar">
+    <button type="button" data-tab="develop">Develop</button>
+    <button type="button" data-tab="wall">Wall <span class="tab-badge" id="wall-badge" hidden></span></button>
+  </nav>
+
+  <div class="bulk-bar" id="bulk-bar" hidden>
+    <div class="bulk-place" id="bulk-place-editor" hidden>
+      <input id="bulk-place-search" type="search" placeholder="Search a city, or lat, lon" autocomplete="off">
+      <ul class="place-results" id="bulk-place-results"></ul>
+      <button class="link danger" id="bulk-place-remove" type="button">Remove from map</button>
+    </div>
+    <p class="bulk-status" id="bulk-status">Tap photos to select them</p>
+    <div class="bulk-actions">
+      <button type="button" id="bulk-place">Set place</button>
+      <select id="bulk-redevelop" aria-label="Re-develop selected photos as"></select>
+      <button type="button" class="danger" id="bulk-delete">Delete</button>
+    </div>
+  </div>
+
+  <div class="sheet" id="detail" hidden role="dialog" aria-label="Photo">
+    <header class="sheet-header">
+      <button type="button" class="sheet-nav" id="detail-prev" aria-label="Previous photo">‹</button>
+      <span class="sheet-position" id="detail-position"></span>
+      <button type="button" class="sheet-nav" id="detail-next" aria-label="Next photo">›</button>
+      <button type="button" class="sheet-close" id="detail-close" aria-label="Close">✕</button>
+    </header>
+    <div class="sheet-body" id="detail-body"></div>
+  </div>
 
   <template id="print-template">
     <article class="print">
-      <div class="print-image"><img alt="" loading="lazy"><span class="print-busy">Developing…</span></div>
+      <div class="print-image"><img alt=""><span class="print-busy">Working…</span></div>
       <div class="print-body">
         <div class="print-place">
           <span class="chip print-stock"></span>

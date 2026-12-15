@@ -14,7 +14,21 @@ const captionInput = document.getElementById("caption-input");
 const stampInput = document.getElementById("stamp-input");
 const developButton = document.getElementById("develop-button");
 const progressList = document.getElementById("progress");
-const gallery = document.getElementById("gallery");
+const grid = document.getElementById("grid");
+const emptyWall = document.getElementById("empty-wall");
+const tabBar = document.getElementById("tab-bar");
+const wallBadge = document.getElementById("wall-badge");
+const selectButton = document.getElementById("select-button");
+const selectAllButton = document.getElementById("select-all");
+const bulkBar = document.getElementById("bulk-bar");
+const bulkStatus = document.getElementById("bulk-status");
+const bulkPlaceButton = document.getElementById("bulk-place");
+const bulkPlaceEditor = document.getElementById("bulk-place-editor");
+const bulkRedevelop = document.getElementById("bulk-redevelop");
+const bulkDelete = document.getElementById("bulk-delete");
+const detail = document.getElementById("detail");
+const detailBody = document.getElementById("detail-body");
+const detailPosition = document.getElementById("detail-position");
 const photoCount = document.getElementById("photo-count");
 const cardButton = document.getElementById("card-button");
 const printTemplate = document.getElementById("print-template");
@@ -30,8 +44,20 @@ const homeName = document.getElementById("home-name");
 const homeSearch = document.getElementById("home-search");
 const homeResults = document.getElementById("home-results");
 
+const TABS = ["develop", "wall"];
+const SHEET_SLIDE_MS = 280;
+const SWIPE_MIN_PX = 50;
+const NO_PLACE_ICON = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7Z" fill="none" stroke="currentColor" stroke-width="2"/><path d="M4 3l16 18" stroke="currentColor" stroke-width="2.2"/></svg>`;
+
 let stocks = [];
 let cardIsFull = false;
+let photos = [];
+let currentTab = "develop";
+let seenIds = null;
+let selecting = false;
+const selected = new Set();
+let detailId = null;
+let bulkBusy = false;
 
 async function api(path, options = {}) {
   const response = await fetch(path, options);
@@ -165,7 +191,7 @@ async function developRoll(event) {
   photoInput.value = "";
   captionInput.value = "";
   updateFileCount();
-  await loadGallery();
+  await loadState();
   // Leave a receipt with errors on screen so they can be read; tear-off dismisses it.
   if (failures === 0) await sendReceiptToWall();
 }
@@ -190,8 +216,8 @@ async function loadStorage() {
   updateFileCount();
 }
 
-function stockOptions(currentKey) {
-  const placeholder = new Option("Re-develop as…", "");
+function stockOptions(currentKey, label = "Re-develop as…") {
+  const placeholder = new Option(label, "");
   return [
     placeholder,
     ...stocks.filter((stock) => stock.key !== currentKey).map((stock) => new Option(stock.name, stock.key)),
@@ -202,7 +228,7 @@ function renderPrint(photo) {
   const print = printTemplate.content.firstElementChild.cloneNode(true);
   const find = (selector) => print.querySelector(selector);
 
-  find("img").src = photo.thumb;
+  find("img").src = photo.image;
   find(".print-stock").textContent = photo.stock_name;
   find(".place-name").textContent = photo.location ? photo.location.name : "";
   find(".place-edit").textContent = photo.location ? "Change place" : "Add place";
@@ -278,27 +304,258 @@ async function runOnPrint(print, action) {
   } catch (error) {
     alert(error.message);
   }
-  await loadGallery();
+  await loadState();
 }
 
-async function loadGallery() {
+async function loadState() {
   loadStorage();
   const state = await api("/api/state");
-  const photos = [...state.photos].reverse();
+  photos = [...state.photos].reverse();
+  if (seenIds === null) seenIds = new Set(photos.map((photo) => photo.id));
   photoCount.textContent = photos.length ? `(${photos.length})` : "";
   cardButton.hidden = !state.card;
   renderStats(state.stats);
   renderStamps(state.chapters);
   renderSettings(state.settings);
-  if (photos.length === 0) {
-    const empty = document.createElement("p");
-    empty.className = "empty-gallery";
-    empty.textContent = "Nothing on the wall yet. Develop a roll above.";
-    gallery.replaceChildren(empty);
+  for (const id of [...selected]) if (!photoIndex(id)) selected.delete(id);
+  renderGrid();
+  renderWallBadge();
+  if (detailId !== null) renderDetail();
+}
+
+function photoIndex(id) {
+  const index = photos.findIndex((photo) => photo.id === id);
+  return index === -1 ? null : index + 1;
+}
+
+// --- Tabs ----------------------------------------------------------------------------------
+
+function showTab(name, { remember = true } = {}) {
+  currentTab = TABS.includes(name) ? name : "develop";
+  for (const tab of TABS) document.getElementById(`${tab}-tab`).hidden = tab !== currentTab;
+  for (const button of tabBar.querySelectorAll("button")) {
+    button.classList.toggle("active", button.dataset.tab === currentTab);
+  }
+  if (remember) history.replaceState(history.state, "", `#${currentTab}`);
+  if (currentTab === "wall") {
+    loadState();
+  } else {
+    setSelecting(false);
+  }
+  window.scrollTo(0, 0);
+}
+
+function renderWallBadge() {
+  if (currentTab === "wall") photos.forEach((photo) => seenIds.add(photo.id));
+  const fresh = photos.filter((photo) => !seenIds.has(photo.id)).length;
+  wallBadge.hidden = fresh === 0;
+  wallBadge.textContent = fresh;
+}
+
+tabBar.addEventListener("click", (event) => {
+  const button = event.target.closest("button[data-tab]");
+  if (button) showTab(button.dataset.tab);
+});
+
+// --- Grid and selection --------------------------------------------------------------------
+
+function renderGrid() {
+  emptyWall.hidden = photos.length > 0;
+  selectButton.hidden = photos.length === 0;
+  grid.classList.toggle("selecting", selecting);
+  grid.replaceChildren(
+    ...photos.map((photo) => {
+      const cell = element("button", "cell");
+      cell.type = "button";
+      cell.dataset.id = photo.id;
+      cell.classList.toggle("selected", selected.has(photo.id));
+      cell.setAttribute("aria-label", photo.location ? photo.location.name : "Photo with no place");
+      const image = element("img");
+      image.src = photo.thumb;
+      image.alt = "";
+      image.loading = "lazy";
+      cell.append(image);
+      const badges = element("span", "badges");
+      if (!photo.location) badges.insertAdjacentHTML("beforeend", `<span class="badge no-place" title="No place">${NO_PLACE_ICON}</span>`);
+      if (photo.instant) badges.append(element("span", "badge instant"));
+      if (badges.childElementCount) cell.append(badges);
+      cell.append(element("span", "check"));
+      return cell;
+    }),
+  );
+  renderBulkBar();
+}
+
+grid.addEventListener("click", (event) => {
+  const cell = event.target.closest(".cell");
+  if (!cell) return;
+  if (selecting) {
+    if (selected.has(cell.dataset.id)) selected.delete(cell.dataset.id);
+    else selected.add(cell.dataset.id);
+    cell.classList.toggle("selected", selected.has(cell.dataset.id));
+    renderBulkBar();
+  } else {
+    openDetail(cell.dataset.id);
+  }
+});
+
+function setSelecting(on) {
+  if (bulkBusy) return;
+  selecting = on;
+  selected.clear();
+  bulkPlaceEditor.hidden = true;
+  selectButton.textContent = on ? "Cancel" : "Select";
+  selectAllButton.hidden = !on;
+  tabBar.hidden = on;
+  bulkBar.hidden = !on;
+  document.body.classList.toggle("selecting", on);
+  renderGrid();
+}
+
+function renderBulkBar() {
+  if (!selecting || bulkBusy) return;
+  const count = selected.size;
+  bulkStatus.textContent = count === 0 ? "Tap photos to select them" : `${count} selected`;
+  for (const control of [bulkPlaceButton, bulkRedevelop, bulkDelete]) control.disabled = count === 0;
+  selectAllButton.textContent = count === photos.length && count > 0 ? "Deselect all" : "Select all";
+}
+
+selectButton.addEventListener("click", () => setSelecting(!selecting));
+
+selectAllButton.addEventListener("click", () => {
+  const everything = selected.size === photos.length;
+  selected.clear();
+  if (!everything) photos.forEach((photo) => selected.add(photo.id));
+  renderGrid();
+});
+
+// Bulk actions reuse the single-photo requests one at a time; the Pi develops one photo at a time anyway.
+async function runBulk(verb, request) {
+  const ids = photos.filter((photo) => selected.has(photo.id)).map((photo) => photo.id);
+  if (ids.length === 0) return;
+  bulkBusy = true;
+  for (const control of bulkBar.querySelectorAll("button, select, input")) control.disabled = true;
+  const failures = [];
+  for (const [index, id] of ids.entries()) {
+    bulkStatus.textContent = `${verb} ${index + 1} of ${ids.length}…`;
+    try {
+      await request(id);
+    } catch (error) {
+      failures.push(error.message);
+    }
+  }
+  bulkBusy = false;
+  for (const control of bulkBar.querySelectorAll("button, select, input")) control.disabled = false;
+  if (failures.length) alert(`${failures.length} of ${ids.length} didn't work: ${failures[0]}`);
+  setSelecting(false);
+  await loadState();
+}
+
+bulkDelete.addEventListener("click", () => {
+  const count = selected.size;
+  const noun = count === 1 ? "photo" : `${count} photos`;
+  if (confirm(`Delete ${noun} from the frame? This can't be undone.`)) {
+    runBulk("Deleting", (id) => api(`/api/photos/${id}`, { method: "DELETE" }));
+  }
+});
+
+bulkRedevelop.addEventListener("change", () => {
+  const stock = bulkRedevelop.value;
+  bulkRedevelop.value = "";
+  if (stock) runBulk("Re-developing", (id) => patchPhoto(id, { stock }));
+});
+
+bulkPlaceButton.addEventListener("click", () => {
+  bulkPlaceEditor.hidden = !bulkPlaceEditor.hidden;
+  if (!bulkPlaceEditor.hidden) document.getElementById("bulk-place-search").focus();
+});
+
+document.getElementById("bulk-place-remove").addEventListener("click", () =>
+  runBulk("Removing place from", (id) => patchPhoto(id, { location: null })),
+);
+
+wirePlaceSearch(
+  document.getElementById("bulk-place-search"),
+  document.getElementById("bulk-place-results"),
+  (location) => runBulk("Setting place on", (id) => patchPhoto(id, { location })),
+);
+
+// --- Detail view ---------------------------------------------------------------------------
+
+function openDetail(id) {
+  detailId = id;
+  renderDetail();
+  if (!history.state || !history.state.detail) history.pushState({ detail: true }, "", location.hash);
+  detail.hidden = false;
+  document.body.classList.add("sheet-open");
+  requestAnimationFrame(() => detail.classList.add("open"));
+}
+
+function closeDetail({ fromHistory = false } = {}) {
+  if (detailId === null) return;
+  detailId = null;
+  detail.classList.remove("open");
+  document.body.classList.remove("sheet-open");
+  setTimeout(() => {
+    if (detailId === null) detail.hidden = true;
+  }, SHEET_SLIDE_MS);
+  if (!fromHistory && history.state && history.state.detail) history.back();
+}
+
+function renderDetail() {
+  const position = photoIndex(detailId);
+  if (position === null) {
+    // The photo was deleted: show the one that took its place, or close when the wall is empty.
+    if (photos.length === 0) {
+      closeDetail();
+      return;
+    }
+    detailId = photos[Math.min(detailPosition.dataset.position || 1, photos.length) - 1].id;
+    renderDetail();
     return;
   }
-  gallery.replaceChildren(...photos.map(renderPrint));
+  detailPosition.dataset.position = position;
+  detailPosition.textContent = `${position} of ${photos.length}`;
+  document.getElementById("detail-prev").disabled = position === 1;
+  document.getElementById("detail-next").disabled = position === photos.length;
+  detailBody.replaceChildren(renderPrint(photos[position - 1]));
 }
+
+function stepDetail(offset) {
+  const position = photoIndex(detailId);
+  const next = photos[position - 1 + offset];
+  if (next) {
+    detailId = next.id;
+    renderDetail();
+  }
+}
+
+document.getElementById("detail-prev").addEventListener("click", () => stepDetail(-1));
+document.getElementById("detail-next").addEventListener("click", () => stepDetail(1));
+document.getElementById("detail-close").addEventListener("click", () => closeDetail());
+
+window.addEventListener("popstate", (event) => {
+  if (!(event.state && event.state.detail)) closeDetail({ fromHistory: true });
+});
+
+document.addEventListener("keydown", (event) => {
+  if (detailId === null || event.target.matches("input, select")) return;
+  if (event.key === "Escape") closeDetail();
+  if (event.key === "ArrowLeft") stepDetail(-1);
+  if (event.key === "ArrowRight") stepDetail(1);
+});
+
+let swipeStart = null;
+detailBody.addEventListener("touchstart", (event) => {
+  if (event.target.closest(".print-image")) swipeStart = event.touches[0];
+}, { passive: true });
+detailBody.addEventListener("touchend", (event) => {
+  if (!swipeStart) return;
+  const dx = event.changedTouches[0].clientX - swipeStart.clientX;
+  const dy = event.changedTouches[0].clientY - swipeStart.clientY;
+  swipeStart = null;
+  if (Math.abs(dx) >= SWIPE_MIN_PX && Math.abs(dx) > Math.abs(dy)) stepDetail(dx < 0 ? 1 : -1);
+});
 
 cardButton.addEventListener("click", async () => {
   await api("/api/card/show", { method: "POST" });
@@ -374,11 +631,15 @@ wirePlaceSearch(homeSearch, homeResults, async (place) => {
   await saveSettings({ home: place });
   homeSearch.value = "";
   homeResults.replaceChildren();
-  await loadGallery();
+  await loadState();
 });
 
 (async () => {
+  // A reload while a photo was open leaves its history entry behind; closing would then leave the page.
+  if (history.state && history.state.detail) history.replaceState(null, "", location.hash);
   stocks = await api("/api/stocks");
   renderStockPicker();
-  await loadGallery();
+  bulkRedevelop.replaceChildren(...stockOptions(null, "Re-develop as…"));
+  await loadState();
+  showTab(location.hash.slice(1), { remember: false });
 })();
