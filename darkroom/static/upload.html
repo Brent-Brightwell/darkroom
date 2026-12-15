@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#140808">
+  <meta name="theme-color" content="#efe4cc">
   <title>Darkroom</title>
   <link rel="stylesheet" href="/static/fonts.css">
   <link rel="stylesheet" href="/static/upload.css">
@@ -13,7 +13,8 @@
     <p class="safelight" aria-hidden="true"></p>
     <h1>Darkroom</h1>
     <p class="tagline">Drop off your film. It'll be on the wall in a minute.</p>
-    <p class="stats" id="stats"></p>
+    <div class="stats" id="stats"></div>
+    <div class="stamps" id="stamps"></div>
   </header>
 
   <main>
@@ -44,7 +45,13 @@
       </label>
 
       <button class="primary" id="develop-button" type="submit" disabled>Develop</button>
-      <ol class="progress" id="progress"></ol>
+      <aside class="dev-receipt" id="dev-receipt" hidden>
+        <p class="receipt-head">Darkroom Photo Lab</p>
+        <p class="receipt-sub" id="dev-date"></p>
+        <ol class="receipt-lines" id="progress"></ol>
+        <div class="dev-stamp" id="dev-stamp"></div>
+        <button class="link tear-off" id="tear-off" type="button">Tear off</button>
+      </aside>
     </form>
 
     <section class="panel settings">
@@ -76,9 +83,9 @@
     <article class="print">
       <div class="print-image"><img alt="" loading="lazy"><span class="print-busy">Developing…</span></div>
       <div class="print-body">
-        <p class="print-stock"></p>
         <div class="print-place">
-          <span class="place-name"></span>
+          <span class="chip print-stock"></span>
+          <span class="chip place-name"></span>
           <button class="link place-edit" type="button"></button>
         </div>
         <div class="place-editor" hidden>
@@ -95,6 +102,7 @@
     </article>
   </template>
 
+  <script src="/static/paper.js"></script>
   <script src="/static/upload.js"></script>
 </body>
 </html>

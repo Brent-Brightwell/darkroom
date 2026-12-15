@@ -2,6 +2,9 @@
 
 const SURPRISE = "surprise";
 const SEARCH_DEBOUNCE_MS = 250;
+const MAX_STAMPS = 12;
+const STAMP_HOLD_MS = 1500;
+const SEND_AWAY_MS = 1300;
 
 const form = document.getElementById("develop-form");
 const photoInput = document.getElementById("photo-input");
@@ -17,6 +20,11 @@ const cardButton = document.getElementById("card-button");
 const printTemplate = document.getElementById("print-template");
 const storageLine = document.getElementById("storage");
 const statsLine = document.getElementById("stats");
+const stampRow = document.getElementById("stamps");
+const devReceipt = document.getElementById("dev-receipt");
+const devDate = document.getElementById("dev-date");
+const devStamp = document.getElementById("dev-stamp");
+const tearOff = document.getElementById("tear-off");
 const modePicker = document.getElementById("mode-picker");
 const homeName = document.getElementById("home-name");
 const homeSearch = document.getElementById("home-search");
@@ -72,11 +80,60 @@ function selectedStock() {
   return value === SURPRISE ? "" : value;
 }
 
-function addProgress(text) {
-  const item = document.createElement("li");
-  item.textContent = text;
+function element(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+function setReceiptLine(item, text, status, className = "") {
+  item.className = className;
+  item.replaceChildren(element("span", "item", text), element("span", "leader"), element("span", "status", status));
+}
+
+function addReceiptLine(text, status) {
+  const item = element("li");
+  setReceiptLine(item, text, status);
   progressList.append(item);
   return item;
+}
+
+function selectedStockName() {
+  const key = selectedStock();
+  const stock = stocks.find((candidate) => candidate.key === key);
+  return stock ? stock.name : "Surprise";
+}
+
+function openReceipt(count) {
+  const today = new Date().toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+  devDate.textContent = `${today} · ${count} ${count === 1 ? "print" : "prints"}`;
+  progressList.replaceChildren();
+  devStamp.classList.remove("pressed");
+  devStamp.replaceChildren();
+  devReceipt.classList.remove("torn", "away");
+  devReceipt.style.removeProperty("--away-distance");
+  devReceipt.hidden = false;
+}
+
+// The finished receipt gets stamped, then slides up off the screen as if fed into the TV.
+async function sendReceiptToWall() {
+  devReceipt.classList.add("torn");
+  devStamp.innerHTML = Paper.stamp({
+    shape: "rectangle",
+    top: "The wall",
+    middle: devDate.textContent.split(" · ")[0],
+    bottom: "Sent to",
+    ink: Paper.PEN_RED,
+  });
+  devStamp.classList.add("pressed");
+  await wait(STAMP_HOLD_MS);
+  devReceipt.style.setProperty("--away-distance", `${-(devReceipt.getBoundingClientRect().bottom + 60)}px`);
+  devReceipt.classList.add("away");
+  await wait(SEND_AWAY_MS);
+  devReceipt.hidden = true;
 }
 
 async function developRoll(event) {
@@ -84,11 +141,12 @@ async function developRoll(event) {
   const files = [...photoInput.files];
   if (files.length === 0) return;
   developButton.disabled = true;
-  progressList.replaceChildren();
+  openReceipt(files.length);
+  let failures = 0;
 
   // One at a time: developing is CPU-heavy on a Pi 3B and parallel uploads just queue anyway.
-  for (const [index, file] of files.entries()) {
-    const item = addProgress(`Developing ${index + 1} of ${files.length}: ${file.name}…`);
+  for (const file of files) {
+    const item = addReceiptLine(`1× ${selectedStockName()} · ${file.name}`, "Developing…");
     const body = new FormData();
     body.append("photo", file);
     body.append("stock", selectedStock());
@@ -96,12 +154,11 @@ async function developRoll(event) {
     body.append("stamp", stampInput.checked ? "1" : "0");
     try {
       const photo = await api("/api/photos", { method: "POST", body });
-      const place = photo.location ? ` · ${photo.location.name}` : " · no location found";
-      item.textContent = `✓ ${file.name} → ${photo.stock_name}${place}`;
-      item.className = "done";
+      const place = photo.location ? photo.location.name.split(",")[0] : "no place found";
+      setReceiptLine(item, `1× ${photo.stock_name} · ${place}`, "✓ On the wall", "done");
     } catch (error) {
-      item.textContent = `✗ ${file.name}: ${error.message}`;
-      item.className = "failed";
+      failures++;
+      setReceiptLine(item, `1× ${file.name}`, `✗ ${error.message}`, "failed");
     }
   }
 
@@ -109,6 +166,8 @@ async function developRoll(event) {
   captionInput.value = "";
   updateFileCount();
   await loadGallery();
+  // Leave a receipt with errors on screen so they can be read; tear-off dismisses it.
+  if (failures === 0) await sendReceiptToWall();
 }
 
 function updateFileCount() {
@@ -223,6 +282,7 @@ async function loadGallery() {
   photoCount.textContent = photos.length ? `(${photos.length})` : "";
   cardButton.hidden = !state.card;
   renderStats(state.stats);
+  renderStamps(state.chapters);
   renderSettings(state.settings);
   if (photos.length === 0) {
     const empty = document.createElement("p");
@@ -241,59 +301,51 @@ cardButton.addEventListener("click", async () => {
 });
 
 photoInput.addEventListener("change", updateFileCount);
+tearOff.addEventListener("click", () => (devReceipt.hidden = true));
 form.addEventListener("submit", developRoll);
 
-function renderStats(stats) {
-  if (!stats || stats.photos === 0) {
-    statsLine.textContent = "";
-    return;
-  }
-  const count = (n, one, many) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
-  const parts = [
-    count(stats.photos, "photo", "photos"),
-    count(stats.places, "place", "places"),
-    count(stats.countries, "country", "countries"),
-  ];
-  if (stats.furthest) parts.push(`furthest: ${stats.furthest.name.split(",")[0]}, ${stats.furthest.km.toLocaleString()} km`);
-  statsLine.textContent = parts.join(" · ");
+function statElement(count, singular, plural) {
+  const stat = element("span");
+  stat.append(element("b", "", count.toLocaleString()), count === 1 ? singular : plural);
+  return stat;
 }
-
-function renderSettings(settings) {
-  const radio = modePicker.querySelector(`input[value="${settings.mode}"]`);
-  if (radio) radio.checked = true;
-  homeName.textContent = settings.home ? settings.home.name : "(not set)";
-}
-
-function saveSettings(changes) {
-  return api("/api/settings", {
-    method: "PATCH",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(changes),
-  });
-}
-
-modePicker.addEventListener("change", (event) => saveSettings({ mode: event.target.value }));
-
-wirePlaceSearch(homeSearch, homeResults, async (place) => {
-  await saveSettings({ home: place });
-  homeSearch.value = "";
-  homeResults.replaceChildren();
-  await loadGallery();
-});
 
 function renderStats(stats) {
   if (!stats || stats.photos === 0) {
-    statsLine.textContent = "";
+    statsLine.replaceChildren();
     return;
   }
-  const count = (n, one, many) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
   const parts = [
-    count(stats.photos, "photo", "photos"),
-    count(stats.places, "place", "places"),
-    count(stats.countries, "country", "countries"),
+    statElement(stats.photos, "photo", "photos"),
+    statElement(stats.places, "place", "places"),
+    statElement(stats.countries, "country", "countries"),
   ];
-  if (stats.furthest) parts.push(`furthest: ${stats.furthest.name.split(",")[0]}, ${stats.furthest.km.toLocaleString()} km`);
-  statsLine.textContent = parts.join(" · ");
+  if (stats.furthest) {
+    const furthest = element("span", "circled", `Furthest: ${stats.furthest.name.split(",")[0]}, ${stats.furthest.km.toLocaleString()} km`);
+    furthest.insertAdjacentHTML("beforeend", Paper.penCircle());
+    parts.push(furthest);
+  }
+  statsLine.replaceChildren(...parts);
+}
+
+function stampElement(html, seed) {
+  const stamp = element("div", "stamp");
+  stamp.style.setProperty("--tilt", `${Paper.tiltFor(seed, 10)}deg`);
+  stamp.innerHTML = html;
+  return stamp;
+}
+
+function renderStamps(chapters) {
+  const places = chapters
+    .filter((chapter) => chapter.stop !== null)
+    .sort((a, b) => b.last_date.localeCompare(a.last_date));
+  const stamps = places.slice(0, MAX_STAMPS).map((chapter) => stampElement(Paper.placeStamp(chapter), chapter.id));
+  const extra = places.length - MAX_STAMPS;
+  if (extra > 0) {
+    const more = Paper.stamp({ shape: "circle", top: "More stamps", middle: `+${extra}`, bottom: "Darkroom", ink: "#151723" });
+    stamps.push(stampElement(more, "more"));
+  }
+  stampRow.replaceChildren(...stamps);
 }
 
 function renderSettings(settings) {
