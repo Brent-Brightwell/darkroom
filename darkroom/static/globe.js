@@ -6,16 +6,17 @@
 const Globe = (() => {
   const DEG = Math.PI / 180;
   const UNITS_PER_DEGREE = 10; // Matches tools/build_map.py.
-  const LAND_FILL = "#dcc79c";
+  const LAND_FILL = "#f3e8cd";
   const COLORS = {
     paper: "#efe4cc",
-    ocean: "#c8c09f",
+    ocean: "#d6ddda",
     land: LAND_FILL,
-    coast: "#7a5a32",
-    graticule: "rgba(122, 90, 50, 0.35)",
-    route: "#b3261e",
-    pin: "#7a5a32",
-    home: "#3b2a1a",
+    coast: "#151723",
+    graticule: "rgba(21, 23, 35, 0.18)",
+    route: "#151723",
+    pin: "#151723",
+    home: "#151723",
+    destination: "#fee422",
   };
 
   let rings = [];
@@ -168,6 +169,18 @@ const Globe = (() => {
     ctx.fill();
   }
 
+  function drawDestination(ctx, view, place) {
+    const [x, y, visible] = projectLatLon(view, place.lat, place.lon);
+    if (!visible) return;
+    ctx.beginPath();
+    ctx.arc(x, y, 8, 0, Math.PI * 2);
+    ctx.fillStyle = COLORS.destination;
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = COLORS.coast;
+    ctx.stroke();
+  }
+
   function draw(ctx, view, overlay) {
     const { width, height } = ctx.canvas;
     ctx.fillStyle = COLORS.paper;
@@ -195,14 +208,15 @@ const Globe = (() => {
     if (overlay.home) drawPin(ctx, view, overlay.home, COLORS.home, 5);
     if (overlay.from) drawPin(ctx, view, overlay.from, COLORS.route, 5);
     if (overlay.head) drawPin(ctx, view, overlay.head, COLORS.route, 6);
+    if (overlay.to) drawDestination(ctx, view, overlay.to);
 
     const shade = ctx.createRadialGradient(
       view.cx - view.radius * 0.35, view.cy - view.radius * 0.35, view.radius * 0.1,
       view.cx, view.cy, view.radius,
     );
-    shade.addColorStop(0, "rgba(255, 250, 235, 0.25)");
+    shade.addColorStop(0, "rgba(255, 252, 240, 0.3)");
     shade.addColorStop(0.7, "rgba(0, 0, 0, 0)");
-    shade.addColorStop(1, "rgba(59, 42, 26, 0.35)");
+    shade.addColorStop(1, "rgba(21, 23, 35, 0.3)");
     ctx.fillStyle = shade;
     ctx.fillRect(0, 0, width, height);
     ctx.restore();
@@ -235,7 +249,7 @@ const Globe = (() => {
         const radius = baseRadius * (1 - 0.15 * Math.sin(Math.PI * eased));
         const view = makeView(center, radius, canvas.width, canvas.height);
         const travelled = route.slice(0, Math.max(2, Math.round(eased * (route.length - 1)) + 1));
-        draw(ctx, view, { route: travelled, places, home, from, head: travelled[travelled.length - 1] });
+        draw(ctx, view, { route: travelled, places, home, from, to, head: travelled[travelled.length - 1] });
         frames++;
         if (t < 1) {
           requestAnimationFrame(frame);
@@ -247,9 +261,9 @@ const Globe = (() => {
     });
   }
 
-  function still(canvas, { center, home, places }) {
+  function still(canvas, { center, home, places, to }) {
     const view = makeView(center, canvas.height * 0.37, canvas.width, canvas.height);
-    draw(canvas.getContext("2d"), view, { route: [], places, home, from: null, head: null });
+    draw(canvas.getContext("2d"), view, { route: [], places, home, from: null, to, head: null });
   }
 
   return { load, fly, still, greatCircle, isReady: () => rings.length > 0 };

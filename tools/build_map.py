@@ -57,10 +57,10 @@ def main() -> None:
     width, height = (EAST - WEST) * UNITS_PER_DEGREE, (NORTH - SOUTH) * UNITS_PER_DEGREE
     svg = (
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" preserveAspectRatio="none">'
-        f'<path d="{graticule(width, height)}" fill="none" stroke="#b89c6e" stroke-width="1.5" '
+        f'<path d="{graticule(width, height)}" fill="none" stroke="#9a9a8c" stroke-width="1.5" '
         f'stroke-dasharray="6 8" opacity=".6"/>'
-        f'<path d="{land}" fill="none" stroke="#e9dcbf" stroke-width="9" stroke-linejoin="round"/>'
-        f'<path d="{land}" fill="#dcc79c" stroke="#7a5a32" stroke-width="1.4" stroke-linejoin="round"/>'
+        f'<path d="{land}" fill="none" stroke="#e7ebe7" stroke-width="9" stroke-linejoin="round"/>'
+        f'<path d="{land}" fill="#f3e8cd" stroke="#151723" stroke-width="1.2" stroke-linejoin="round"/>'
         "</svg>"
     )
     args.out.write_text(svg, "utf-8")
