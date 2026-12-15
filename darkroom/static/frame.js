@@ -375,14 +375,16 @@ function resetZoomExtras() {
   receipt.style.transition = "";
 }
 
-async function showCorkboard(focus, from) {
+async function showCorkboard(focus, from, { label = true } = {}) {
   const layout = mapLayout();
   setMapView(1, layout.worldX, layout.worldY, false);
   resetZoomExtras();
   renderPins(focus && focus.id);
   renderRoute(from, focus);
   renderStats();
-  if (focus) {
+  if (!label) {
+    mapLabel.hidden = true;
+  } else if (focus) {
     fillLabel(mapLabel, {
       tabs: [{ text: stopNumber(focus), highlight: true }, { text: "Next stop" }],
       title: focus.name,
@@ -458,12 +460,14 @@ async function introduceChapter(chapter) {
     await sleep(TITLE_CARD_MS);
     return;
   }
+  // Two beats: the journey (globe flight, or the route on the flat map), then the place itself.
   const from = previousPlace || state.settings.home;
-  await showCorkboard(chapter, from);
-  await sleep(CORKBOARD_MS);
   if (globeEnabled && Globe.isReady() && from && distanceKm(from, chapter) >= MIN_FLIGHT_KM) {
     await flyOnGlobe(from, chapter);
+    await showCorkboard(chapter, from, { label: false });
+  } else {
     await showCorkboard(chapter, from);
+    await sleep(CORKBOARD_MS);
   }
   await zoomTo(chapter);
   await sleep(ZOOM_MS - RECEIPT_DELAY_MS - STAMP_DELAY_MS);
