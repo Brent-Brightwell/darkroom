@@ -10,11 +10,11 @@
   <main id="stage">
     <section class="scene photo" id="slide-a">
       <img alt="">
-      <div class="caption"><p class="text"></p><p class="meta"></p></div>
+      <div class="caption"><p class="text"></p><p class="chips"></p></div>
     </section>
     <section class="scene photo" id="slide-b">
       <img alt="">
-      <div class="caption"><p class="text"></p><p class="meta"></p></div>
+      <div class="caption"><p class="text"></p><p class="chips"></p></div>
     </section>
 
     <section class="scene map" id="map-scene">
@@ -26,10 +26,19 @@
         <div class="pins"></div>
       </div>
       <header class="map-label">
-        <p class="map-kicker"></p>
-        <h1 class="map-place"></h1>
-        <p class="map-date"></p>
+        <p class="tabs"></p>
+        <h1 class="knockout"></h1>
+        <p class="chips"></p>
       </header>
+      <div class="map-stamp"></div>
+      <aside class="receipt">
+        <p class="receipt-head"></p>
+        <p class="receipt-sub"></p>
+        <dl class="receipt-lines"></dl>
+        <p class="receipt-total">Total <span class="circled">Priceless</span></p>
+        <div class="receipt-barcode"></div>
+        <p class="receipt-note"></p>
+      </aside>
       <footer class="map-count"></footer>
       <svg class="compass" viewBox="-50 -50 100 100" aria-hidden="true">
         <circle r="46" fill="none" stroke="currentColor" stroke-width="1.2"/>
@@ -44,17 +53,17 @@
     <section class="scene globe" id="globe-scene">
       <canvas width="960" height="540"></canvas>
       <header class="map-label globe-label">
-        <p class="map-kicker">Next stop</p>
-        <h1 class="map-place"></h1>
+        <p class="tabs"></p>
+        <h1 class="knockout"></h1>
       </header>
     </section>
 
     <section class="scene title-card" id="title-scene">
-      <div class="title-inner">
-        <p class="map-kicker">Next roll</p>
-        <h1 class="title-name"></h1>
-        <p class="title-detail"></p>
-      </div>
+      <header class="map-label">
+        <p class="tabs"><span class="tab">Next roll</span></p>
+        <h1 class="knockout"></h1>
+        <p class="chips"></p>
+      </header>
     </section>
 
     <section class="scene card" id="card-scene">
@@ -73,7 +82,7 @@
               <text x="30" y="66" text-anchor="middle" font-size="6" fill="#f3e9d2">XMAS</text>
             </svg>
           </div>
-          <div class="postmark">DARKROOM<br><span>25 · DEC</span></div>
+          <div class="postmark"></div>
           <span class="line"></span><span class="line"></span><span class="line"></span>
         </div>
       </article>
@@ -81,13 +90,14 @@
 
     <section class="scene empty" id="empty-scene">
       <div class="empty-inner">
-        <p class="empty-kicker">Darkroom</p>
-        <h1>No film loaded yet</h1>
+        <p class="tabs"><span class="tab">Darkroom</span></p>
+        <h1 class="knockout">No film loaded yet</h1>
         <p>On your phone, open <strong class="empty-url"></strong></p>
         <p class="empty-ip"></p>
       </div>
     </section>
   </main>
+  <script src="/static/paper.js"></script>
   <script src="/static/globe.js"></script>
   <script src="/static/frame.js"></script>
 </body>

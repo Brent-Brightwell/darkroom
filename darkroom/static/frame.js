@@ -4,7 +4,9 @@ const PHOTO_MS = 12000;
 const PHOTOS_PER_CHAPTER = 8;
 const CORKBOARD_MS = 3500;
 const FLIGHT_MS = 5000;
-const ZOOM_MS = 6500;
+const ZOOM_MS = 8500;
+const RECEIPT_DELAY_MS = 700;
+const STAMP_DELAY_MS = 4200;
 const TITLE_CARD_MS = 6000;
 const OVERVIEW_MS = 9000;
 const SHUFFLE_PHOTOS_BETWEEN_OVERVIEWS = 10;
@@ -22,6 +24,8 @@ const GLOBE_PREFERENCE_KEY = "darkroom.globe";
 // Must match the bounds used by tools/build_map.py.
 const MAP_BOUNDS = { west: -180, east: 180, north: 84, south: -58 };
 const MAP_UNITS_PER_DEGREE = 10;
+
+const ZOOM_FOCUS_X = 0.6;
 
 const COMPASS_SVG = `<svg viewBox="-12 -12 24 24" aria-hidden="true">
   <circle r="10" fill="#f3e9d2" stroke="currentColor" stroke-width="1.6"/>
@@ -44,6 +48,9 @@ const scenes = {
   empty: document.getElementById("empty-scene"),
 };
 const mapCanvas = scenes.map.querySelector(".map-canvas");
+const mapLabel = scenes.map.querySelector(".map-label");
+const mapStamp = scenes.map.querySelector(".map-stamp");
+const receipt = scenes.map.querySelector(".receipt");
 const pinLayer = scenes.map.querySelector(".pins");
 const routePath = scenes.map.querySelector(".route");
 const globeCanvas = scenes.globe.querySelector("canvas");
@@ -54,6 +61,7 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms / SPEED));
 
 const startedAt = Date.now();
 const knownIds = new Set();
+const freshIds = new Set();
 let state = { revision: null, photos: [], chapters: [], stats: null, settings: { mode: "places" }, address: {} };
 let photoQueue = [];
 let chapterQueue = [];
@@ -83,6 +91,34 @@ function formatKm(km) {
 
 function plural(count, singular, pluralForm = `${singular}s`) {
   return `${count.toLocaleString("en-US")} ${count === 1 ? singular : pluralForm}`;
+}
+
+function element(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+function stopNumber(chapter) {
+  return `Stop ${String(chapter.stop).padStart(2, "0")}`;
+}
+
+// tabs: [{ text, highlight }]; chips: [text]
+function fillLabel(label, { tabs = [], title = "", chips = [] }) {
+  label.querySelector(".tabs").replaceChildren(
+    ...tabs.map((tab) => element("span", tab.highlight ? "tab highlight" : "tab", tab.text)),
+  );
+  label.querySelector(".knockout").textContent = title;
+  const chipRow = label.querySelector(".chips");
+  if (chipRow) chipRow.replaceChildren(...chips.map((chip) => element("span", "chip", chip)));
+  label.hidden = !title;
+}
+
+function restartAnimation(node, className) {
+  node.classList.remove(className);
+  void node.offsetWidth;
+  node.classList.add(className);
 }
 
 function photoById(id) {
@@ -122,6 +158,7 @@ async function refresh() {
   state = next;
   if (isFirstLoad || arrivals.length === 0) return;
 
+  arrivals.forEach((photo) => freshIds.add(photo.id));
   photoQueue.unshift(...arrivals.map((photo) => photo.id));
   // New uploads jump the queue: their place plays next, starting at its first new photo.
   const firstArrivalByChapter = new Map();
@@ -176,9 +213,13 @@ async function showPhoto(photo) {
   }
   slide.classList.toggle("instant", photo.instant);
   slide.querySelector(".text").textContent = photo.instant ? "" : photo.caption;
-  slide.querySelector(".meta").textContent = [photo.location && photo.location.name, photo.stock_name]
-    .filter(Boolean)
-    .join("  ·  ");
+  const chips = [photo.location && photo.location.name, Paper.monthYear(photo.taken || photo.added), photo.stock_name];
+  slide.querySelector(".chips").replaceChildren(...chips.filter(Boolean).map((chip) => element("span", "chip", chip)));
+  if (freshIds.delete(photo.id)) {
+    restartAnimation(slide, "printing");
+  } else {
+    slide.classList.remove("printing");
+  }
   currentSlide = key;
   show(key);
   await sleep(PHOTO_MS);
@@ -213,12 +254,6 @@ function setMapView(zoom, x, y, animate) {
   if (!animate) void mapCanvas.offsetWidth;
 }
 
-function hashTilt(id) {
-  let hash = 0;
-  for (const char of id) hash = (hash * 31 + char.charCodeAt(0)) | 0;
-  return (Math.abs(hash) % 13) - 6;
-}
-
 function placePin(element, lat, lon) {
   const [left, top] = mapPercent(lat, lon);
   element.style.left = `${left}%`;
@@ -236,11 +271,12 @@ function renderPins(focusId) {
     const cover = photoById(chapter.cover);
     if (withThumbnails.has(chapter.id) && cover) {
       pin.classList.add("thumb-pin");
-      pin.style.setProperty("--tilt", `${hashTilt(chapter.id)}deg`);
-      const image = document.createElement("img");
+      pin.style.setProperty("--tilt", `${Paper.tiltFor(chapter.id, 6)}deg`);
+      pin.style.setProperty("--tape-tilt", `${Paper.tiltFor(`${chapter.id}:tape`, 5)}deg`);
+      const image = element("img");
       image.src = cover.thumb;
       image.alt = "";
-      pin.append(image);
+      pin.append(image, element("span", "stop-tag", stopNumber(chapter)));
     } else {
       pin.innerHTML = COMPASS_SVG;
     }
@@ -275,39 +311,85 @@ function renderRoute(from, to) {
   routePath.setAttribute("d", d);
 }
 
-function setMapLabel(kicker, place, detail) {
-  scenes.map.querySelector(".map-kicker").textContent = kicker;
-  scenes.map.querySelector(".map-place").textContent = place;
-  scenes.map.querySelector(".map-date").textContent = detail;
-  scenes.map.querySelector(".map-label").hidden = !place;
+function statElement(count, singular, pluralForm = `${singular}s`) {
+  const stat = element("span");
+  stat.append(element("b", "", count.toLocaleString("en-US")), count === 1 ? singular : pluralForm);
+  return stat;
 }
 
 function renderStats() {
   const stats = state.stats;
   if (!stats) return;
-  const parts = [plural(stats.photos, "photo"), plural(stats.places, "place"), plural(stats.countries, "country", "countries")];
-  if (stats.furthest) parts.push(`furthest: ${stats.furthest.name.split(",")[0]}, ${formatKm(stats.furthest.km)}`);
-  scenes.map.querySelector(".map-count").textContent = parts.join("  ·  ");
+  const parts = [statElement(stats.photos, "photo"), statElement(stats.places, "place"), statElement(stats.countries, "country", "countries")];
+  if (stats.furthest) {
+    const furthest = element("span", "circled", `Furthest: ${stats.furthest.name.split(",")[0]}, ${formatKm(stats.furthest.km)}`);
+    furthest.insertAdjacentHTML("beforeend", Paper.penCircle());
+    parts.push(furthest);
+  }
+  scenes.map.querySelector(".map-count").replaceChildren(...parts);
 }
 
-function chapterDetail(chapter) {
-  const parts = [plural(chapter.photo_ids.length, "photo")];
-  if (chapter.km_from_home !== null && chapter.km_from_home !== undefined) {
-    parts.push(chapter.km_from_home < 50 ? "home" : `${formatKm(chapter.km_from_home)} from home`);
+function chapterChips(chapter) {
+  const chips = [plural(chapter.photo_ids.length, "photo")];
+  if (chapter.distance === "home") chips.push("Home base");
+  else if (chapter.km_from_home !== null) chips.push(`${formatKm(chapter.km_from_home)} from home`);
+  return chips;
+}
+
+function filmCounts(chapter) {
+  const counts = new Map();
+  for (const id of chapter.photo_ids) {
+    const photo = photoById(id);
+    if (photo) counts.set(photo.stock_name, (counts.get(photo.stock_name) || 0) + 1);
   }
-  return parts.join("  ·  ");
+  return [...counts].sort((a, b) => b[1] - a[1]);
+}
+
+function fillReceipt(chapter) {
+  const atHome = chapter.distance === "home";
+  receipt.querySelector(".receipt-head").textContent = atHome ? "Home base" : "Darkroom Travel Co.";
+  receipt.querySelector(".receipt-sub").textContent = `${stopNumber(chapter)}  ·  No. ${chapter.id.slice(0, 6)}`;
+  const rows = [
+    ["Place", chapter.name],
+    ["Visited", Paper.monthRange(chapter.first_date, chapter.last_date)],
+    ["Photos", chapter.photo_ids.length.toLocaleString("en-US")],
+    ...filmCounts(chapter).map(([stock, count], i) => [i === 0 ? "Film" : "", `${stock} ×${count}`]),
+  ];
+  if (atHome) rows.push(["From home", "0 km, right here"]);
+  else if (chapter.km_from_home !== null) rows.push(["From home", formatKm(chapter.km_from_home)]);
+  receipt.querySelector(".receipt-lines").replaceChildren(
+    ...rows.flatMap(([label, value]) => [element("dt", "", label), element("dd", "", value)]),
+  );
+  const total = receipt.querySelector(".receipt-total .circled");
+  if (!total.querySelector(".pen-circle")) total.insertAdjacentHTML("beforeend", Paper.penCircle());
+  receipt.querySelector(".receipt-barcode").innerHTML = Paper.barcode(chapter.id);
+  receipt.querySelector(".receipt-note").textContent = Paper.noteFor(chapter.distance);
+}
+
+function resetZoomExtras() {
+  scenes.map.classList.remove("zoomed");
+  mapStamp.classList.remove("pressed");
+  receipt.style.transition = "none";
+  receipt.classList.remove("shown");
+  void receipt.offsetWidth;
+  receipt.style.transition = "";
 }
 
 async function showCorkboard(focus, from) {
   const layout = mapLayout();
   setMapView(1, layout.worldX, layout.worldY, false);
+  resetZoomExtras();
   renderPins(focus && focus.id);
   renderRoute(from, focus);
   renderStats();
   if (focus) {
-    setMapLabel("Next stop", focus.name, chapterDetail(focus));
+    fillLabel(mapLabel, {
+      tabs: [{ text: stopNumber(focus), highlight: true }, { text: "Next stop" }],
+      title: focus.name,
+      chips: chapterChips(focus),
+    });
   } else {
-    setMapLabel("The whole map", "Everywhere so far", "");
+    fillLabel(mapLabel, { tabs: [{ text: "The whole map" }], title: "Everywhere so far" });
   }
   show("map");
 }
@@ -317,17 +399,28 @@ async function zoomTo(chapter) {
   const [leftPercent, topPercent] = mapPercent(chapter.lat, chapter.lon);
   const x = (leftPercent / 100) * layout.width;
   const y = (topPercent / 100) * layout.height;
-  setMapLabel("You are here", chapter.name, chapterDetail(chapter));
+  fillReceipt(chapter);
+  mapStamp.innerHTML = Paper.placeStamp(chapter);
+  mapStamp.style.setProperty("--stamp-tilt", `${Paper.tiltFor(chapter.id, 12)}deg`);
+  mapLabel.hidden = true;
+  scenes.map.classList.add("zoomed");
   await sleep(300);
-  setMapView(MAP_ZOOM, window.innerWidth / 2 - x * MAP_ZOOM, window.innerHeight * 0.56 - y * MAP_ZOOM, true);
+  setMapView(MAP_ZOOM, window.innerWidth * ZOOM_FOCUS_X - x * MAP_ZOOM, window.innerHeight * 0.56 - y * MAP_ZOOM, true);
+  await sleep(RECEIPT_DELAY_MS);
+  receipt.classList.add("shown");
+  await sleep(STAMP_DELAY_MS);
+  mapStamp.classList.add("pressed");
 }
 
 // --- Globe ---------------------------------------------------------------------------------
 
 async function flyOnGlobe(from, to) {
-  scenes.globe.querySelector(".map-place").textContent = to.name;
+  fillLabel(scenes.globe.querySelector(".map-label"), {
+    tabs: [{ text: stopNumber(to), highlight: true }, { text: "Next stop" }],
+    title: to.name,
+  });
   const places = locatedChapters().map(({ lat, lon }) => ({ lat, lon }));
-  Globe.still(globeCanvas, { center: from, home: state.settings.home, places });
+  Globe.still(globeCanvas, { center: from, home: state.settings.home, places, to });
   show("globe");
   await sleep(1200);
   const fps = await Globe.fly(globeCanvas, {
@@ -356,8 +449,11 @@ function distanceKm(a, b) {
 
 async function introduceChapter(chapter) {
   if (chapter.id === SOMEWHERE_ID) {
-    scenes.title.querySelector(".title-name").textContent = chapter.name;
-    scenes.title.querySelector(".title-detail").textContent = plural(chapter.photo_ids.length, "photo");
+    fillLabel(scenes.title.querySelector(".map-label"), {
+      tabs: [{ text: "Next roll" }],
+      title: chapter.name,
+      chips: [plural(chapter.photo_ids.length, "photo")],
+    });
     show("title");
     await sleep(TITLE_CARD_MS);
     return;
@@ -370,7 +466,7 @@ async function introduceChapter(chapter) {
     await showCorkboard(chapter, from);
   }
   await zoomTo(chapter);
-  await sleep(ZOOM_MS);
+  await sleep(ZOOM_MS - RECEIPT_DELAY_MS - STAMP_DELAY_MS);
 }
 
 async function playChapter() {
@@ -405,6 +501,13 @@ async function showCard() {
   scenes.card.querySelector(".card-title").textContent = title || "Merry Christmas";
   scenes.card.querySelector(".card-message").textContent = message || "";
   scenes.card.querySelector(".card-from").textContent = from ? `— ${from}` : "";
+  scenes.card.querySelector(".postmark").innerHTML = Paper.stamp({
+    shape: "circle",
+    top: "Merry Christmas",
+    middle: "25 Dec",
+    bottom: "Darkroom post",
+    ink: Paper.PEN_RED,
+  });
   show("card");
   await sleep(CARD_MS);
   try {
