@@ -3,7 +3,7 @@
 const PHOTO_MS = 12000;
 const PHOTOS_PER_CHAPTER = 8;
 const CORKBOARD_MS = 3500;
-const FLIGHT_MS = 5000;
+const FLIGHT_MS = 6000;
 const ZOOM_MS = 8500;
 const RECEIPT_DELAY_MS = 700;
 const STAMP_DELAY_MS = 4200;
@@ -27,7 +27,9 @@ const GLOBE_PREFERENCE_KEY = "darkroom.globe.v2";
 const MAP_BOUNDS = { west: -180, east: 180, north: 84, south: -58 };
 const MAP_UNITS_PER_DEGREE = 10;
 
-const ZOOM_FOCUS_X = 0.6;
+// Where the zoomed map puts the place: the globe's centre, so a landing flight lines up with it.
+const ZOOM_FOCUS_X = 0.5;
+const ZOOM_FOCUS_Y = 0.6;
 
 const COMPASS_SVG = `<svg viewBox="-12 -12 24 24" aria-hidden="true">
   <circle r="10" fill="#f3e9d2" stroke="currentColor" stroke-width="1.6"/>
@@ -401,16 +403,18 @@ function resetZoomExtras() {
   receipt.style.transition = "";
 }
 
-async function showCorkboard(focus, from, { label = true } = {}) {
+async function showCorkboard(focus, from, { reveal = true } = {}) {
   const layout = mapLayout();
   setMapView(1, layout.worldX, layout.worldY, false);
   resetZoomExtras();
   renderPins(focus && focus.id);
   renderRoute(from, focus);
   renderStats();
-  if (!label) {
+  if (!reveal) {
     mapLabel.hidden = true;
-  } else if (focus) {
+    return;
+  }
+  if (focus) {
     fillLabel(mapLabel, {
       tabs: [{ text: stopNumber(focus), highlight: true }, { text: "Next stop" }],
       title: focus.name,
@@ -422,7 +426,8 @@ async function showCorkboard(focus, from, { label = true } = {}) {
   show("map");
 }
 
-async function zoomTo(chapter) {
+// landed: arriving from the globe, so appear already zoomed instead of zooming in again.
+async function zoomTo(chapter, { landed = false } = {}) {
   const layout = mapLayout();
   const [leftPercent, topPercent] = mapPercent(chapter.lat, chapter.lon);
   const x = (leftPercent / 100) * layout.width;
@@ -432,8 +437,13 @@ async function zoomTo(chapter) {
   mapStamp.style.setProperty("--stamp-tilt", `${Paper.tiltFor(chapter.id, 12)}deg`);
   mapLabel.hidden = true;
   scenes.map.classList.add("zoomed");
-  await sleep(300);
-  setMapView(MAP_ZOOM, window.innerWidth * ZOOM_FOCUS_X - x * MAP_ZOOM, window.innerHeight * 0.56 - y * MAP_ZOOM, true);
+  if (landed) {
+    setMapView(MAP_ZOOM, window.innerWidth * ZOOM_FOCUS_X - x * MAP_ZOOM, window.innerHeight * ZOOM_FOCUS_Y - y * MAP_ZOOM, false);
+    show("map");
+  } else {
+    await sleep(300);
+    setMapView(MAP_ZOOM, window.innerWidth * ZOOM_FOCUS_X - x * MAP_ZOOM, window.innerHeight * ZOOM_FOCUS_Y - y * MAP_ZOOM, true);
+  }
   await sleep(RECEIPT_DELAY_MS);
   receipt.classList.add("shown");
   await sleep(STAMP_DELAY_MS);
@@ -441,6 +451,12 @@ async function zoomTo(chapter) {
 }
 
 // --- Globe ---------------------------------------------------------------------------------
+
+// The globe radius whose scale at its centre matches the zoomed flat map, in canvas pixels.
+function landingRadius() {
+  const pixelsPerDegree = (mapLayout().width * MAP_ZOOM) / 360;
+  return pixelsPerDegree * (180 / Math.PI) * (globeCanvas.width / window.innerWidth);
+}
 
 async function flyOnGlobe(from, to) {
   fillLabel(scenes.globe.querySelector(".map-label"), {
@@ -458,6 +474,7 @@ async function flyOnGlobe(from, to) {
     home: state.settings.home,
     places,
     durationMs: FLIGHT_MS / SPEED,
+    landingRadius: landingRadius(),
   });
   // A hidden tab pauses animation frames, which would read as a slow Pi.
   if (hiddenDuringFlight || params.get("globe") === "on") return;
@@ -494,12 +511,13 @@ async function introduceChapter(chapter) {
   const from = previousPlace || state.settings.home;
   if (globeEnabled && Globe.isReady() && from && distanceKm(from, chapter) >= MIN_FLIGHT_KM) {
     await flyOnGlobe(from, chapter);
-    await showCorkboard(chapter, from, { label: false });
+    await showCorkboard(chapter, from, { reveal: false });
+    await zoomTo(chapter, { landed: true });
   } else {
     await showCorkboard(chapter, from);
     await sleep(CORKBOARD_MS);
+    await zoomTo(chapter);
   }
-  await zoomTo(chapter);
   await sleep(ZOOM_MS - RECEIPT_DELAY_MS - STAMP_DELAY_MS);
 }
 

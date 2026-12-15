@@ -228,15 +228,18 @@ const Globe = (() => {
     ctx.stroke();
   }
 
+  const LANDING_STARTS = 0.6;
   const easeInOut = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 
-  // Spins from one place to another while drawing the route. Resolves with the measured frame rate.
-  function fly(canvas, { from, to, home, places, durationMs }) {
+  // Spins from one place to another while drawing the route, then descends to landingRadius so the
+  // last frame can crossfade into a zoomed flat map. Resolves with the measured frame rate.
+  function fly(canvas, { from, to, home, places, durationMs, landingRadius }) {
     const ctx = canvas.getContext("2d");
     const route = greatCircle(from, to);
     const start = toVector(from.lat, from.lon);
     const end = toVector(to.lat, to.lon);
     const baseRadius = canvas.height * 0.37;
+    const finalRadius = landingRadius || baseRadius;
     let frames = 0;
 
     return new Promise((resolve) => {
@@ -246,7 +249,9 @@ const Globe = (() => {
         const eased = easeInOut(t);
         const center = toLatLon(slerp(start, end, eased));
         // Pull back slightly mid-flight, like a plane climbing, so more of the route is in view.
-        const radius = baseRadius * (1 - 0.15 * Math.sin(Math.PI * eased));
+        const cruising = baseRadius * (1 - 0.15 * Math.sin(Math.PI * eased));
+        const landing = easeInOut(Math.max(0, (t - LANDING_STARTS) / (1 - LANDING_STARTS)));
+        const radius = cruising + (finalRadius - cruising) * landing;
         const view = makeView(center, radius, canvas.width, canvas.height);
         const travelled = route.slice(0, Math.max(2, Math.round(eased * (route.length - 1)) + 1));
         draw(ctx, view, { route: travelled, places, home, from, to, head: travelled[travelled.length - 1] });
