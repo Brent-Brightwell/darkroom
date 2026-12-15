@@ -37,6 +37,9 @@ At the top level, `home` (a city, e.g. `"Calgary, Canada"`) sets home for distan
 
 The whole file is checked before anything changes, so a typo never leaves a half-loaded frame.
 
+Everything in `startup/` except the example is git-ignored, so personal photos and the card message
+never reach GitHub.
+
 ## The Christmas card
 
 Showing the card marks it seen. After testing the Pi, re-arm it right before gifting:
@@ -44,9 +47,6 @@ Showing the card marks it seen. After testing the Pi, re-arm it right before gif
 ```bash
 uv run darkroom card on      # or: off, status
 ```
-
-Everything in `startup/` except the example is git-ignored, so personal photos and the card message
-never reach GitHub.
 
 ## Set up the Pi
 
