@@ -10,6 +10,7 @@ from .places import Gazetteer, distance_km
 SOMEWHERE_ID = "somewhere"
 SOMEWHERE_NAME = "Somewhere in the world"
 CLUSTER_RADIUS_KM = 40.0
+NEARBY_KM = 300
 KM_PER_DEGREE_LAT = 111.0
 GridCell = Tuple[int, int]
 
@@ -59,6 +60,8 @@ def build_chapters(photos: List[dict], gazetteer: Gazetteer, home: Optional[dict
         cluster.photos.append(photo)
 
     chapters = [_chapter(cluster, gazetteer, home) for cluster in clusters]
+    for stop, chapter in enumerate(sorted(chapters, key=lambda c: (c["first_date"], c["id"])), start=1):
+        chapter["stop"] = stop
     if unlocated:
         chapters.append(
             {
@@ -71,6 +74,10 @@ def build_chapters(photos: List[dict], gazetteer: Gazetteer, home: Optional[dict
                 "cover": unlocated[-1]["id"],
                 "newest_added": unlocated[-1]["added"],
                 "km_from_home": None,
+                "distance": None,
+                "first_date": min(_photo_date(p) for p in unlocated),
+                "last_date": max(_photo_date(p) for p in unlocated),
+                "stop": None,
             }
         )
     return sorted(chapters, key=lambda c: -len(c["photo_ids"]))
@@ -83,6 +90,8 @@ def _chapter(cluster: _Cluster, gazetteer: Gazetteer, home: Optional[dict]) -> d
     named = gazetteer.largest_near(anchor["lat"], anchor["lon"], CLUSTER_RADIUS_KM, country) if country else None
     lat, lon = (named.lat, named.lon) if named else (anchor["lat"], anchor["lon"])
     newest = cluster.photos[-1]
+    km_from_home = round(distance_km(home["lat"], home["lon"], lat, lon)) if home else None
+    dates = [_photo_date(p) for p in cluster.photos]
     return {
         # The first photo's id stays stable as more photos join the place.
         "id": cluster.photos[0]["id"],
@@ -93,8 +102,23 @@ def _chapter(cluster: _Cluster, gazetteer: Gazetteer, home: Optional[dict]) -> d
         "photo_ids": [p["id"] for p in cluster.photos],
         "cover": newest["id"],
         "newest_added": newest["added"],
-        "km_from_home": round(distance_km(home["lat"], home["lon"], lat, lon)) if home else None,
+        "km_from_home": km_from_home,
+        "distance": _distance_band(km_from_home),
+        "first_date": min(dates),
+        "last_date": max(dates),
     }
+
+
+def _photo_date(photo: dict) -> str:
+    return photo["taken"] or photo["added"][:10]
+
+
+def _distance_band(km_from_home: Optional[int]) -> Optional[str]:
+    if km_from_home is None:
+        return None
+    if km_from_home <= CLUSTER_RADIUS_KM:
+        return "home"
+    return "nearby" if km_from_home < NEARBY_KM else "far"
 
 
 def travel_stats(photos: List[dict], chapters: List[dict]) -> dict:
