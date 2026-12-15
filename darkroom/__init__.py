@@ -61,7 +61,7 @@ def create_app(data_dir: Path, public_port: int = 80) -> Flask:
         revision = library.revision()
         # The TV polls every few seconds; with thousands of photos, resending everything would swamp a Pi 3B.
         if request.args.get("revision") == revision:
-            return jsonify(unchanged=True, revision=revision)
+            return jsonify(unchanged=True, revision=revision, address=_address(public_port))
         if cache["revision"] != revision:
             snapshot = library.snapshot()
             settings = snapshot["settings"]
@@ -179,7 +179,8 @@ def _lan_ip() -> Optional[str]:
     try:
         # connect() on UDP only picks a route; no packet is sent.
         probe.connect(("10.255.255.255", 1))
-        return probe.getsockname()[0]
+        ip = probe.getsockname()[0]
+        return None if ip.startswith(("127.", "0.")) else ip
     except OSError:
         return None
     finally:

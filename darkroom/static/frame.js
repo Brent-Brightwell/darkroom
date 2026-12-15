@@ -54,6 +54,8 @@ const receipt = scenes.map.querySelector(".receipt");
 const pinLayer = scenes.map.querySelector(".pins");
 const routePath = scenes.map.querySelector(".route");
 const globeCanvas = scenes.globe.querySelector("canvas");
+const addressTag = document.getElementById("address-tag");
+const SCENES_WITH_ADDRESS = ["map", "globe", "title"];
 
 const params = new URLSearchParams(location.search);
 const SPEED = Number(params.get("speed")) || 1;
@@ -83,6 +85,20 @@ function show(name) {
   for (const [key, element] of Object.entries(scenes)) {
     element.classList.toggle("active", key === name);
   }
+  updateAddressTag(name);
+}
+
+// The upload address stays discoverable after the empty screen is gone; being offline is shown everywhere.
+function updateAddressTag(sceneName) {
+  const { url, ip } = state.address || {};
+  const offline = !ip;
+  addressTag.classList.toggle("offline", offline);
+  if (offline) {
+    addressTag.textContent = "Not connected to Wi-Fi · photos can't be added";
+  } else {
+    addressTag.replaceChildren("Add photos at ", element("b", "", url.replace(/^https?:\/\//, "")));
+  }
+  addressTag.hidden = offline ? sceneName === "card" : !SCENES_WITH_ADDRESS.includes(sceneName);
 }
 
 function formatKm(km) {
@@ -148,7 +164,10 @@ async function refresh() {
   } catch {
     return;
   }
-  if (next.unchanged) return;
+  if (next.unchanged) {
+    state.address = next.address;
+    return;
+  }
 
   const isFirstLoad = knownIds.size === 0;
   const arrivals = next.photos
