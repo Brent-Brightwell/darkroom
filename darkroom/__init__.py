@@ -100,7 +100,7 @@ def create_app(data_dir: Path, public_port: int = 80) -> Flask:
     @app.get("/api/places")
     def places():
         query = request.args.get("q", "")
-        return jsonify([p.as_location("manual") for p in gazetteer.search(query)])
+        return jsonify([{**p.as_location("manual"), "detail": p.detail} for p in gazetteer.search(query)])
 
     @app.post("/api/photos")
     def upload():

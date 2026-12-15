@@ -5,7 +5,7 @@ import re
 import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
-from typing import List, Optional
+from typing import Dict, List, Optional, Set
 
 import numpy as np
 
@@ -15,6 +15,29 @@ NEAREST_MAX_KM = 150.0
 METRO_RADIUS_KM = 15.0
 COORDINATES = re.compile(r"^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$")
 
+# What people type after the comma that isn't the start of the GeoNames country name.
+COUNTRY_ALIASES = {
+    "usa": "US", "america": "US", "united states of america": "US",
+    "uk": "GB", "britain": "GB", "great britain": "GB", "england": "GB", "scotland": "GB", "wales": "GB",
+    "northern ireland": "GB", "uae": "AE", "emirates": "AE", "holland": "NL", "the netherlands": "NL",
+    "czech republic": "CZ", "korea": "KR", "ivory coast": "CI", "burma": "MM", "macedonia": "MK",
+    "turkiye": "TR", "the bahamas": "BS", "the gambia": "GM", "vatican": "VA",
+}
+# GeoNames uses numeric codes for these, so "Calgary, AB" or "Perth, WA" needs a lookup.
+REGION_ABBREVIATIONS = {
+    "CA": {
+        "ab": "Alberta", "bc": "British Columbia", "mb": "Manitoba", "nb": "New Brunswick",
+        "nl": "Newfoundland and Labrador", "nt": "Northwest Territories", "ns": "Nova Scotia",
+        "on": "Ontario", "pe": "Prince Edward Island", "pei": "Prince Edward Island", "qc": "Quebec",
+        "sk": "Saskatchewan", "yt": "Yukon", "nu": "Nunavut",
+    },
+    "AU": {
+        "act": "Australian Capital Territory", "nsw": "New South Wales", "nt": "Northern Territory",
+        "qld": "Queensland", "sa": "South Australia", "tas": "Tasmania", "vic": "Victoria",
+        "wa": "Western Australia",
+    },
+}
+
 
 @dataclass(frozen=True)
 class Place:
@@ -22,10 +45,31 @@ class Place:
     country: str
     lat: float
     lon: float
+    region: str = ""
+    country_code: str = ""
+    region_code: str = ""
 
     @property
     def label(self) -> str:
         return f"{self.name}, {self.country}" if self.country else self.name
+
+    @property
+    def detail(self) -> str:
+        """The label with the state or province, to tell apart places that share a name."""
+        region = "" if normalize(self.region) == normalize(self.name) else self.region
+        return ", ".join(part for part in (self.name, region, self.country) if part)
+
+    def matches_qualifier(self, qualifier: str) -> bool:
+        country_code = self.country_code.casefold()
+        region_abbreviation = REGION_ABBREVIATIONS.get(self.country_code, {}).get(qualifier)
+        return (
+            normalize(self.country).startswith(qualifier)
+            or qualifier == country_code
+            or COUNTRY_ALIASES.get(qualifier) == self.country_code
+            or (len(qualifier) >= 2 and normalize(self.region).startswith(qualifier))
+            or (bool(self.region_code) and qualifier == self.region_code.casefold())
+            or (region_abbreviation is not None and region_abbreviation == self.region)
+        )
 
     def as_location(self, source: str) -> dict:
         return {"name": self.label, "lat": self.lat, "lon": self.lon, "source": source}
@@ -41,12 +85,16 @@ class Gazetteer:
 
     def __init__(self, path: Path = DEFAULT_PATH):
         self.places: List[Place] = []
+        # Other spellings ("cologne" for Köln) are only matched exactly, to keep junk out of results.
+        self._aliases: Dict[str, List[int]] = {}
         if path.exists():
-            for line in path.read_text("utf-8").splitlines():
-                name, country, lat, lon = line.split("\t")[:4]
-                self.places.append(Place(name, country, float(lat), float(lon)))
+            for index, line in enumerate(path.read_text("utf-8").splitlines()):
+                fields = line.split("\t") + [""] * 4
+                name, country, lat, lon, region, country_code, spellings, region_code = fields[:8]
+                self.places.append(Place(name, country, float(lat), float(lon), region, country_code, region_code))
+                for spelling in {normalize(s) for s in spellings.split("|") if s}:
+                    self._aliases.setdefault(spelling, []).append(index)
         self._names = [normalize(p.name) for p in self.places]
-        self._countries = [normalize(p.country) for p in self.places]
         self._lat = np.radians([p.lat for p in self.places])
         self._lon = np.radians([p.lon for p in self.places])
 
@@ -57,24 +105,43 @@ class Gazetteer:
             if -90 <= lat <= 90 and -180 <= lon <= 180:
                 return [Place(f"{lat:.4f}, {lon:.4f}", "", lat, lon)]
 
-        city, _, country = normalize(query).partition(",")
-        city, country = city.strip(), country.strip()
+        city, *qualifiers = [part.strip() for part in normalize(query).split(",")]
+        qualifiers = [q for q in qualifiers if q]
         if not city:
             return []
+        results = self._search_city(city, qualifiers, limit)
+        # "Paris, Texas"-style text we can't read still finds the city rather than nothing.
+        return results or (self._search_city(city, [], limit) if qualifiers else [])
 
-        exact: List[Place] = []
-        prefix: List[Place] = []
-        substring: List[Place] = []
-        for place, name, place_country in zip(self.places, self._names, self._countries):
-            if country and not place_country.startswith(country):
-                continue
+    def _search_city(self, city: str, qualifiers: List[str], limit: int) -> List[Place]:
+        def wanted(index: int) -> bool:
+            return all(self.places[index].matches_qualifier(q) for q in qualifiers)
+
+        alias_hits: Set[int] = set(self._aliases.get(city, []))
+        exact: List[int] = []
+        prefix: List[int] = []
+        alias: List[int] = []
+        substring: List[int] = []
+        for index, name in enumerate(self._names):
             if name == city:
-                exact.append(place)
+                bucket = exact
             elif name.startswith(city):
-                prefix.append(place)
+                bucket = prefix
+            elif index in alias_hits:
+                bucket = alias
             elif len(city) >= 3 and city in name:
-                substring.append(place)
-        return (exact + prefix + substring)[:limit]
+                bucket = substring
+            else:
+                continue
+            if len(bucket) < limit and wanted(index):
+                bucket.append(index)
+        if exact:
+            # A real name matched, so old or foreign spellings ("Portland" was once Sandusky's name) come last.
+            ranked = exact + prefix + alias
+        else:
+            # Only spellings and name starts: rank by population, so "Wien" finds Vienna before Wiener Neustadt.
+            ranked = sorted(prefix + alias)
+        return [self.places[i] for i in (ranked + substring)[:limit]]
 
     def nearest(self, lat: float, lon: float) -> Optional[Place]:
         if not self.places:
