@@ -7,6 +7,7 @@
   <title>Darkroom</title>
   <link rel="stylesheet" href="/static/fonts.css">
   <link rel="stylesheet" href="/static/upload.css">
+  <link rel="stylesheet" href="/static/passport.css">
 </head>
 <body>
   <div class="tab-panel" id="develop-tab">
@@ -15,7 +16,6 @@
     <h1>Darkroom</h1>
     <p class="tagline">Drop off your film. It'll be on the wall in a minute.</p>
     <div class="stats" id="stats"></div>
-    <div class="stamps" id="stamps"></div>
   </header>
 
   <main>
@@ -82,6 +82,9 @@
           <button class="pill" id="select-button" type="button">Select</button>
         </div>
       </div>
+      <button class="place-filter" id="place-filter" type="button" hidden aria-label="Show every photo">
+        <span id="place-filter-text"></span><span class="place-filter-x" aria-hidden="true">✕</span>
+      </button>
       <div class="wall-tools">
         <p class="storage" id="storage"></p>
         <button class="ghost" id="card-button" type="button" hidden>Show the Christmas card</button>
@@ -144,6 +147,7 @@
   </template>
 
   <script src="/static/paper.js"></script>
+  <script src="/static/passport.js"></script>
   <script src="/static/upload.js"></script>
 </body>
 </html>

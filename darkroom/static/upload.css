@@ -33,7 +33,7 @@ main { max-width: 760px; margin: 0 auto; padding: 0 16px 48px; }
 
 button, input, select { font: inherit; color: inherit; }
 
-/* Masthead, stats and stamps */
+/* Masthead and stats */
 
 .masthead { max-width: 760px; margin: 0 auto; padding: 32px 16px 20px; }
 
@@ -75,6 +75,7 @@ button, input, select { font: inherit; color: inherit; }
 }
 
 .stats:empty { display: none; }
+.stats-break { flex-basis: 100%; height: 0; }
 .stats b { margin-right: 4px; font-size: 36px; font-weight: normal; line-height: 1; }
 .stats .circled { margin-left: 6px; }
 
@@ -89,17 +90,6 @@ button, input, select { font: inherit; color: inherit; }
   overflow: visible;
   pointer-events: none;
 }
-
-.stamps { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 16px; }
-.stamps:empty { display: none; }
-
-.stamp {
-  width: 74px;
-  opacity: 0.85;
-  transform: rotate(var(--tilt, 0deg));
-}
-
-.stamp .stamp-art { display: block; width: 100%; height: auto; }
 
 /* Panels and form */
 
@@ -402,6 +392,24 @@ body { padding-bottom: calc(72px + env(safe-area-inset-bottom)); }
   text-transform: uppercase;
   cursor: pointer;
 }
+
+.place-filter {
+  display: inline-flex;
+  gap: 10px;
+  align-items: center;
+  margin-top: 12px;
+  padding: 5px 12px 3px;
+  border: 0;
+  background: var(--ink);
+  color: var(--panel);
+  font-family: var(--font-display);
+  font-size: 18px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.place-filter-x { font-size: 13px; opacity: 0.7; }
 
 .wall-tools { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; margin-top: 10px; }
 

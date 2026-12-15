@@ -2,7 +2,6 @@
 
 const SURPRISE = "surprise";
 const SEARCH_DEBOUNCE_MS = 250;
-const MAX_STAMPS = 12;
 const STAMP_HOLD_MS = 1500;
 const SEND_AWAY_MS = 1300;
 
@@ -34,7 +33,8 @@ const cardButton = document.getElementById("card-button");
 const printTemplate = document.getElementById("print-template");
 const storageLine = document.getElementById("storage");
 const statsLine = document.getElementById("stats");
-const stampRow = document.getElementById("stamps");
+const placeFilterChip = document.getElementById("place-filter");
+const placeFilterText = document.getElementById("place-filter-text");
 const devReceipt = document.getElementById("dev-receipt");
 const devDate = document.getElementById("dev-date");
 const devStamp = document.getElementById("dev-stamp");
@@ -52,6 +52,9 @@ const NO_PLACE_ICON = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 
 let stocks = [];
 let cardIsFull = false;
 let photos = [];
+let wallPhotos = [];
+let chapters = [];
+let placeFilter = null;
 let currentTab = "develop";
 let seenIds = null;
 let selecting = false;
@@ -322,17 +325,79 @@ async function loadState() {
   if (seenIds === null) seenIds = new Set(photos.map((photo) => photo.id));
   photoCount.textContent = photos.length ? `(${photos.length})` : "";
   cardButton.hidden = !state.card;
+  chapters = state.chapters;
   renderStats(state.stats);
-  renderStamps(state.chapters);
+  if (state.stats) Passport.render({ chapters, stats: state.stats, home: state.settings.home, ...passportPhoto(state.settings) });
   renderSettings(state.settings);
+  if (placeFilter && !filteredChapter()) placeFilter = null;
+  refreshWallPhotos();
   for (const id of [...selected]) if (!photoIndex(id)) selected.delete(id);
   renderGrid();
   renderWallBadge();
   if (detailId !== null) renderDetail();
 }
 
+function filteredChapter() {
+  return chapters.find((chapter) => chapter.id === placeFilter) || null;
+}
+
+function refreshWallPhotos() {
+  const chapter = filteredChapter();
+  if (!chapter) {
+    wallPhotos = photos;
+    placeFilterChip.hidden = true;
+    return;
+  }
+  const ids = new Set(chapter.photo_ids);
+  wallPhotos = photos.filter((photo) => ids.has(photo.id));
+  const count = `${wallPhotos.length} ${wallPhotos.length === 1 ? "photo" : "photos"}`;
+  const city = chapter.name.split(",")[0];
+  placeFilterText.textContent = `${city} · ${count}`;
+  placeFilterChip.setAttribute("aria-label", `Showing ${count} from ${city}. Show every photo.`);
+  placeFilterChip.hidden = false;
+}
+
+function setPlaceFilter(chapterId) {
+  placeFilter = chapterId;
+  history.replaceState({ placeFilter: chapterId }, "", "#wall");
+  setSelecting(false);
+  refreshWallPhotos();
+  showTab("wall", { remember: false });
+}
+
+function clearPlaceFilter() {
+  if (placeFilter === null) return;
+  placeFilter = null;
+  if (history.state && history.state.placeFilter) history.replaceState(null, "", location.hash);
+  setSelecting(false);
+  refreshWallPhotos();
+  renderGrid();
+}
+
+placeFilterChip.addEventListener("click", clearPlaceFilter);
+Passport.onStamp(setPlaceFilter);
+
+function passportPhoto(settings) {
+  if (settings.passport_photo) return { photo: `/media/passport/photo.jpg?v=${settings.passport_photo}`, customPhoto: true };
+  return { photo: photos[0] ? photos[0].thumb : null, customPhoto: false };
+}
+
+Passport.onPhoto(async (file) => {
+  let settings;
+  if (file) {
+    const body = new FormData();
+    body.append("photo", file);
+    settings = await api("/api/passport-photo", { method: "POST", body });
+  } else {
+    settings = await api("/api/passport-photo", { method: "DELETE" });
+  }
+  loadState();
+  const { photo, customPhoto } = passportPhoto(settings);
+  return { photo, custom: customPhoto };
+});
+
 function photoIndex(id) {
-  const index = photos.findIndex((photo) => photo.id === id);
+  const index = wallPhotos.findIndex((photo) => photo.id === id);
   return index === -1 ? null : index + 1;
 }
 
@@ -362,17 +427,19 @@ function renderWallBadge() {
 
 tabBar.addEventListener("click", (event) => {
   const button = event.target.closest("button[data-tab]");
-  if (button) showTab(button.dataset.tab);
+  if (!button) return;
+  clearPlaceFilter();
+  showTab(button.dataset.tab);
 });
 
 // --- Grid and selection --------------------------------------------------------------------
 
 function renderGrid() {
   emptyWall.hidden = photos.length > 0;
-  selectButton.hidden = photos.length === 0;
+  selectButton.hidden = wallPhotos.length === 0;
   grid.classList.toggle("selecting", selecting);
   grid.replaceChildren(
-    ...photos.map((photo) => {
+    ...wallPhotos.map((photo) => {
       const cell = element("button", "cell");
       cell.type = "button";
       cell.dataset.id = photo.id;
@@ -425,21 +492,21 @@ function renderBulkBar() {
   const count = selected.size;
   bulkStatus.textContent = count === 0 ? "Tap photos to select them" : `${count} selected`;
   for (const control of [bulkPlaceButton, bulkRedevelop, bulkDelete]) control.disabled = count === 0;
-  selectAllButton.textContent = count === photos.length && count > 0 ? "Deselect all" : "Select all";
+  selectAllButton.textContent = count === wallPhotos.length && count > 0 ? "Deselect all" : "Select all";
 }
 
 selectButton.addEventListener("click", () => setSelecting(!selecting));
 
 selectAllButton.addEventListener("click", () => {
-  const everything = selected.size === photos.length;
+  const everything = selected.size === wallPhotos.length;
   selected.clear();
-  if (!everything) photos.forEach((photo) => selected.add(photo.id));
+  if (!everything) wallPhotos.forEach((photo) => selected.add(photo.id));
   renderGrid();
 });
 
 // Bulk actions reuse the single-photo requests one at a time; the Pi develops one photo at a time anyway.
 async function runBulk(verb, request) {
-  const ids = photos.filter((photo) => selected.has(photo.id)).map((photo) => photo.id);
+  const ids = wallPhotos.filter((photo) => selected.has(photo.id)).map((photo) => photo.id);
   if (ids.length === 0) return;
   bulkBusy = true;
   for (const control of bulkBar.querySelectorAll("button, select, input")) control.disabled = true;
@@ -493,7 +560,7 @@ wirePlaceSearch(
 function openDetail(id) {
   detailId = id;
   renderDetail();
-  if (!history.state || !history.state.detail) history.pushState({ detail: true }, "", location.hash);
+  if (!history.state || !history.state.detail) history.pushState({ ...history.state, detail: true }, "", location.hash);
   detail.hidden = false;
   document.body.classList.add("sheet-open");
   requestAnimationFrame(() => detail.classList.add("open"));
@@ -514,24 +581,24 @@ function renderDetail() {
   const position = photoIndex(detailId);
   if (position === null) {
     // The photo was deleted: show the one that took its place, or close when the wall is empty.
-    if (photos.length === 0) {
+    if (wallPhotos.length === 0) {
       closeDetail();
       return;
     }
-    detailId = photos[Math.min(detailPosition.dataset.position || 1, photos.length) - 1].id;
+    detailId = wallPhotos[Math.min(detailPosition.dataset.position || 1, wallPhotos.length) - 1].id;
     renderDetail();
     return;
   }
   detailPosition.dataset.position = position;
-  detailPosition.textContent = `${position} of ${photos.length}`;
+  detailPosition.textContent = `${position} of ${wallPhotos.length}`;
   document.getElementById("detail-prev").disabled = position === 1;
-  document.getElementById("detail-next").disabled = position === photos.length;
-  detailBody.replaceChildren(renderPrint(photos[position - 1]));
+  document.getElementById("detail-next").disabled = position === wallPhotos.length;
+  detailBody.replaceChildren(renderPrint(wallPhotos[position - 1]));
 }
 
 function stepDetail(offset) {
   const position = photoIndex(detailId);
-  const next = photos[position - 1 + offset];
+  const next = wallPhotos[position - 1 + offset];
   if (next) {
     detailId = next.id;
     renderDetail();
@@ -543,7 +610,12 @@ document.getElementById("detail-next").addEventListener("click", () => stepDetai
 document.getElementById("detail-close").addEventListener("click", () => closeDetail());
 
 window.addEventListener("popstate", (event) => {
-  if (!(event.state && event.state.detail)) closeDetail({ fromHistory: true });
+  const state = event.state || {};
+  if (!state.detail) closeDetail({ fromHistory: true });
+  if (!state.passport) Passport.close({ fromHistory: true });
+  if (!state.placeFilter) clearPlaceFilter();
+  const tab = location.hash.slice(1);
+  if (TABS.includes(tab) && tab !== currentTab) showTab(tab, { remember: false });
 });
 
 document.addEventListener("keydown", (event) => {
@@ -590,33 +662,14 @@ function renderStats(stats) {
     statElement(stats.photos, "photo", "photos"),
     statElement(stats.places, "place", "places"),
     statElement(stats.countries, "country", "countries"),
+    Passport.mini,
   ];
   if (stats.furthest) {
     const furthest = element("span", "circled", `Furthest: ${stats.furthest.name.split(",")[0]}, ${stats.furthest.km.toLocaleString()} km`);
     furthest.insertAdjacentHTML("beforeend", Paper.penCircle());
-    parts.push(furthest);
+    parts.push(element("span", "stats-break"), furthest);
   }
   statsLine.replaceChildren(...parts);
-}
-
-function stampElement(html, seed) {
-  const stamp = element("div", "stamp");
-  stamp.style.setProperty("--tilt", `${Paper.tiltFor(seed, 10)}deg`);
-  stamp.innerHTML = html;
-  return stamp;
-}
-
-function renderStamps(chapters) {
-  const places = chapters
-    .filter((chapter) => chapter.stop !== null)
-    .sort((a, b) => b.last_date.localeCompare(a.last_date));
-  const stamps = places.slice(0, MAX_STAMPS).map((chapter) => stampElement(Paper.placeStamp(chapter), chapter.id));
-  const extra = places.length - MAX_STAMPS;
-  if (extra > 0) {
-    const more = Paper.stamp({ shape: "circle", top: "More stamps", middle: `+${extra}`, bottom: "Darkroom", ink: "#151723" });
-    stamps.push(stampElement(more, "more"));
-  }
-  stampRow.replaceChildren(...stamps);
 }
 
 function renderSettings(settings) {
@@ -644,7 +697,7 @@ wirePlaceSearch(homeSearch, homeResults, async (place) => {
 
 (async () => {
   // A reload while a photo was open leaves its history entry behind; closing would then leave the page.
-  if (history.state && history.state.detail) history.replaceState(null, "", location.hash);
+  if (history.state) history.replaceState(null, "", location.hash);
   stocks = await api("/api/stocks");
   renderStockPicker();
   bulkRedevelop.replaceChildren(...stockOptions(null, "Re-develop as…"));
