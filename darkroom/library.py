@@ -49,6 +49,9 @@ class Library:
         self._index = self.root / "index.json"
         self._gazetteer = gazetteer
         self._lock = threading.RLock()
+        # A Pi 3B has 1 GB shared with Chromium: develop one photo at a time, and keep edits to a
+        # photo from interleaving (each reads, develops for seconds, then writes back).
+        self._work_lock = threading.RLock()
         self._loaded_mtime: Optional[float] = None
         self._state = {"photos": [], "card": None, "show_card": False, "settings": dict(DEFAULT_SETTINGS)}
         self._reload_if_changed()
@@ -70,11 +73,14 @@ class Library:
     ) -> dict:
         if self.free_bytes() < RESERVED_FREE_BYTES:
             raise StorageFull()
+        with self._work_lock:
+            return self._add(data, stock=stock, caption=caption, stamp=stamp, location=location, taken=taken)
+
+    def _add(self, data: bytes, *, stock, caption, stamp, location, taken) -> dict:
         image = Image.open(io.BytesIO(data))
         taken = taken or exif.taken_date(image)
         coordinates = exif.gps_coordinates(image)
-        original = ImageOps.exif_transpose(image).convert("RGB")
-        original.thumbnail((ORIGINAL_EDGE, ORIGINAL_EDGE), Image.LANCZOS)
+        original = _load_downscaled(image)
 
         photo_id = secrets.token_hex(6)
         original.save(self.originals / f"{photo_id}.jpg", quality=ORIGINAL_QUALITY)
@@ -95,7 +101,11 @@ class Library:
             self._save()
         return dict(record)
 
-    def update(self, photo_id: str, *, caption=UNCHANGED, stock=UNCHANGED, stamp=UNCHANGED, location=UNCHANGED) -> dict:
+    def update(self, photo_id: str, **changes) -> dict:
+        with self._work_lock:
+            return self._update(photo_id, **changes)
+
+    def _update(self, photo_id: str, *, caption=UNCHANGED, stock=UNCHANGED, stamp=UNCHANGED, location=UNCHANGED) -> dict:
         with self._lock:
             self._reload_if_changed()
             record = dict(self._find(photo_id))
@@ -124,7 +134,7 @@ class Library:
         return dict(record)
 
     def delete(self, photo_id: str) -> None:
-        with self._lock:
+        with self._work_lock, self._lock:
             self._reload_if_changed()
             self._find(photo_id)
             self._state["photos"] = [p for p in self._state["photos"] if p["id"] != photo_id]
@@ -226,3 +236,17 @@ class Library:
         temporary.write_text(json.dumps(self._state, indent=2), "utf-8")
         os.replace(temporary, self._index)
         self._loaded_mtime = self._index.stat().st_mtime
+
+
+def _load_downscaled(image: Image.Image) -> Image.Image:
+    """Decodes at most a little over ORIGINAL_EDGE: a 48 MP JPEG decoded in full needs ~150 MB per copy."""
+    longest = max(image.size)
+    if longest > ORIGINAL_EDGE:
+        scale = ORIGINAL_EDGE / longest
+        # JPEG only: decode straight at 1/2, 1/4 or 1/8 size, never below the target. Other formats ignore it.
+        image.draft("RGB", (round(image.width * scale), round(image.height * scale)))
+    orientation = image.getexif().get(0x0112, 1)
+    image = image.convert("RGB")
+    image.thumbnail((ORIGINAL_EDGE, ORIGINAL_EDGE), Image.LANCZOS)
+    image.getexif()[0x0112] = orientation
+    return ImageOps.exif_transpose(image)
