@@ -266,7 +266,9 @@ function wirePlaceSearch(input, results, onPick) {
 }
 
 async function runOnPrint(print, action) {
+  if (print.classList.contains("busy")) return;
   print.classList.add("busy");
+  for (const control of print.querySelectorAll("input, select, button")) control.disabled = true;
   try {
     await action();
   } catch (error) {
