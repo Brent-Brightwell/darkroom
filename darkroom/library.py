@@ -24,7 +24,8 @@ RESERVED_FREE_BYTES = 1024**3
 ESTIMATED_PHOTO_BYTES = 1_100_000
 UNCHANGED = object()
 SLIDESHOW_MODES = ("places", "shuffle")
-DEFAULT_SETTINGS = {"mode": "places", "home": None}
+DEFAULT_SETTINGS = {"mode": "places", "home": None, "passport_photo": None}
+PASSPORT_SIZE = (600, 800)
 
 
 class PhotoNotFound(KeyError):
@@ -44,7 +45,8 @@ class Library:
         self.originals = self.root / "originals"
         self.developed = self.root / "developed"
         self.thumbs = self.root / "thumbs"
-        for folder in (self.originals, self.developed, self.thumbs):
+        self.passport = self.root / "passport"
+        for folder in (self.originals, self.developed, self.thumbs, self.passport):
             folder.mkdir(parents=True, exist_ok=True)
         self._index = self.root / "index.json"
         self._gazetteer = gazetteer
@@ -180,6 +182,26 @@ class Library:
                 settings["mode"] = mode
             if home is not UNCHANGED:
                 settings["home"] = home
+            self._save()
+            return dict(settings)
+
+    def set_passport_photo(self, data: bytes) -> dict:
+        """Crops to the 3:4 passport slot; the version changes so phones fetch the new file."""
+        if self.free_bytes() < RESERVED_FREE_BYTES:
+            raise StorageFull()
+        image = _load_downscaled(Image.open(io.BytesIO(data)))
+        ImageOps.fit(image, PASSPORT_SIZE, Image.LANCZOS).save(self.passport / "photo.jpg", quality=ORIGINAL_QUALITY)
+        return self._set_passport_version(secrets.token_hex(4))
+
+    def clear_passport_photo(self) -> dict:
+        (self.passport / "photo.jpg").unlink(missing_ok=True)
+        return self._set_passport_version(None)
+
+    def _set_passport_version(self, version: Optional[str]) -> dict:
+        with self._lock:
+            self._reload_if_changed()
+            settings = self._state["settings"]
+            settings["passport_photo"] = version
             self._save()
             return dict(settings)
 

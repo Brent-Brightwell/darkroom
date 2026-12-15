@@ -20,7 +20,7 @@ except ImportError:
     pass
 
 MAX_UPLOAD_BYTES = 60 * 1024 * 1024
-MEDIA_KINDS = ("developed", "thumbs")
+MEDIA_KINDS = ("developed", "thumbs", "passport")
 
 
 def create_app(data_dir: Path, public_port: int = 80) -> Flask:
@@ -89,6 +89,20 @@ def create_app(data_dir: Path, public_port: int = 80) -> Flask:
             home = _manual_location(body["home"])
             changes["home"] = {k: home[k] for k in ("name", "lat", "lon")} if home else None
         return jsonify(library.update_settings(**changes))
+
+    @app.post("/api/passport-photo")
+    def passport_photo():
+        upload_file = request.files.get("photo")
+        if upload_file is None:
+            return jsonify(error="No photo in the upload."), 400
+        try:
+            return jsonify(library.set_passport_photo(upload_file.read()))
+        except UnidentifiedImageError:
+            return jsonify(error="That file isn't a photo Darkroom can read."), 415
+
+    @app.delete("/api/passport-photo")
+    def clear_passport_photo():
+        return jsonify(library.clear_passport_photo())
 
     @app.get("/api/storage")
     def storage():
