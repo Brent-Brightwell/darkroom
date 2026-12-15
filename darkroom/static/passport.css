@@ -15,27 +15,43 @@
 /* Closed passport in the stats line */
 
 .pp-mini {
-  position: relative;
-  display: inline-grid;
-  place-items: center;
-  width: 31px;
-  height: 44px;
-  margin: 0 4px 0 auto;
-  padding: 0;
-  border: 0;
-  border-radius: 2px 4px 4px 2px;
-  background: var(--pp-grain), radial-gradient(circle at 30% 20%, #2c3561, var(--pp-leather) 70%);
-  box-shadow: inset 3px 0 0 var(--pp-leather-dark), 0 6px 10px -4px rgba(0, 0, 0, 0.45);
-  color: var(--pp-gold);
+  display: inline-flex;
+  gap: 10px;
+  align-items: center;
+  margin: 0 2px 0 auto;
+  padding: 6px 14px 6px 8px;
+  border: 2px solid var(--ink);
+  border-radius: var(--radius);
+  background: var(--panel);
+  box-shadow: 3px 3px 0 var(--ink);
+  color: var(--ink);
   vertical-align: middle;
-  transform: rotate(-4deg);
   cursor: pointer;
-  transition: transform 0.2s var(--pp-ease);
+  transition: transform 0.12s, box-shadow 0.12s;
+  -webkit-tap-highlight-color: transparent;
 }
 
-.pp-mini:active { transform: rotate(-4deg) scale(0.94); }
-.pp-mini.lifted { visibility: hidden; }
-.pp-mini .pp-crest { width: 20px; height: 20px; }
+.pp-mini:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 var(--ink); }
+
+.pp-mini-book {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 51px;
+  border-radius: 2px 4px 4px 2px;
+  background: var(--pp-grain), radial-gradient(circle at 30% 20%, #2c3561, var(--pp-leather) 70%);
+  box-shadow: inset 3px 0 0 var(--pp-leather-dark), 0 4px 8px -3px rgba(0, 0, 0, 0.45);
+  color: var(--pp-gold);
+  transform: rotate(-4deg);
+}
+
+.pp-mini.lifted .pp-mini-book { visibility: hidden; }
+.pp-mini-book .pp-crest { width: 24px; height: 24px; }
+
+.pp-mini-label { display: grid; text-align: left; line-height: 1; }
+.pp-mini-label b { font-weight: normal; font-size: 20px; }
+.pp-mini-label small { margin-top: 3px; color: var(--muted); font-family: var(--font-typewriter); font-size: 11px; text-transform: none; }
 
 .pp-dot {
   position: absolute;

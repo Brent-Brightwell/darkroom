@@ -16,7 +16,10 @@ const Passport = (() => {
   const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 
   const mini = button("pp-mini", "Open the passport");
-  mini.innerHTML = `${crest()}<span class="pp-dot" hidden></span>`;
+  mini.innerHTML = `
+    <span class="pp-mini-book">${crest()}<span class="pp-dot" hidden></span></span>
+    <span class="pp-mini-label"><b>Passport</b><small>Tap to open</small></span>`;
+  const miniBook = mini.querySelector(".pp-mini-book");
   const dot = mini.querySelector(".pp-dot");
 
   const overlay = document.createElement("div");
@@ -263,7 +266,7 @@ const Passport = (() => {
 
   function miniTransform() {
     book.style.transform = "";
-    const from = mini.getBoundingClientRect();
+    const from = miniBook.getBoundingClientRect();
     const to = book.getBoundingClientRect();
     const scale = from.height / to.height;
     const dx = from.left + from.width / 2 - (to.left + to.width / 2);

@@ -658,17 +658,19 @@ function renderStats(stats) {
     statsLine.replaceChildren();
     return;
   }
-  const parts = [
+  const counts = element("span", "stats-counts");
+  counts.append(
     statElement(stats.photos, "photo", "photos"),
     statElement(stats.places, "place", "places"),
     statElement(stats.countries, "country", "countries"),
-    Passport.mini,
-  ];
+  );
+  const parts = [counts];
   if (stats.furthest) {
     const furthest = element("span", "circled", `Furthest: ${stats.furthest.name.split(",")[0]}, ${stats.furthest.km.toLocaleString()} km`);
     furthest.insertAdjacentHTML("beforeend", Paper.penCircle());
-    parts.push(element("span", "stats-break"), furthest);
+    parts.push(furthest);
   }
+  parts.push(Passport.mini);
   statsLine.replaceChildren(...parts);
 }
 

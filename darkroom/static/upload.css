@@ -67,7 +67,7 @@ button, input, select { font: inherit; color: inherit; }
   display: flex;
   flex-wrap: wrap;
   gap: 6px 16px;
-  align-items: baseline;
+  align-items: center;
   margin-top: 18px;
   font-family: var(--font-display);
   font-size: 18px;
@@ -75,7 +75,7 @@ button, input, select { font: inherit; color: inherit; }
 }
 
 .stats:empty { display: none; }
-.stats-break { flex-basis: 100%; height: 0; }
+.stats-counts { display: flex; flex-basis: 100%; flex-wrap: wrap; gap: 6px 16px; align-items: baseline; }
 .stats b { margin-right: 4px; font-size: 36px; font-weight: normal; line-height: 1; }
 .stats .circled { margin-left: 6px; }
 
