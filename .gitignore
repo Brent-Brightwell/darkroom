@@ -16,3 +16,6 @@ startup/*
 
 # Browser test artifacts
 .playwright-mcp/
+
+# Design inspiration files
+design_inspo/
