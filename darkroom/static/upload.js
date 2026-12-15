@@ -250,12 +250,16 @@ function wirePlaceSearch(input, results, onPick) {
         return;
       }
       const places = await api(`/api/places?q=${encodeURIComponent(query)}`);
+      if (input.value.trim() !== query) return;
+      if (places.length === 0) {
+        results.replaceChildren(element("li", "no-matches", "No matches. Try just the city name, or type lat, lon."));
+        return;
+      }
       results.replaceChildren(
-        ...places.map((place) => {
-          const item = document.createElement("li");
-          const button = document.createElement("button");
+        ...places.map(({ detail, ...place }) => {
+          const item = element("li");
+          const button = element("button", "", detail || place.name);
           button.type = "button";
-          button.textContent = place.name;
           button.addEventListener("click", () => onPick(place));
           item.append(button);
           return item;

@@ -383,6 +383,7 @@ input:focus, select:focus { outline: 2px solid var(--ink); outline-offset: 1px; 
 
 .place-editor { display: grid; gap: 6px; }
 .place-results { margin: 0; padding: 0; list-style: none; }
+.place-results .no-matches { padding: 8px 4px; color: var(--muted); font-size: 13px; }
 .place-results button { width: 100%; padding: 8px 4px; border: 0; border-bottom: 1px dashed var(--panel-edge); background: none; text-align: left; cursor: pointer; }
 
 .print-actions { display: flex; gap: 10px; align-items: center; }
