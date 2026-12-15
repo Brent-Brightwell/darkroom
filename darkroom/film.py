@@ -44,7 +44,7 @@ class FilmStock:
     green: CurvePoints
     blue: CurvePoints
     saturation: float = 1.0
-    grain: float = 0.04
+    grain: float = 0.028
     vignette: float = 0.3
     monochrome: bool = False
     halation: float = 0.0
@@ -66,7 +66,7 @@ STOCKS = {
             green=((0, 0), (64, 56), (128, 128), (192, 200), (255, 245)),
             blue=((0, 10), (64, 58), (128, 118), (192, 184), (255, 232)),
             saturation=1.28,
-            grain=0.03,
+            grain=0.02,
             vignette=0.35,
         ),
         FilmStock(
@@ -76,7 +76,7 @@ STOCKS = {
             green=((0, 18), (64, 76), (128, 136), (192, 198), (255, 246)),
             blue=((0, 24), (64, 72), (128, 124), (192, 184), (255, 232)),
             saturation=0.9,
-            grain=0.04,
+            grain=0.028,
             vignette=0.22,
         ),
         FilmStock(
@@ -86,7 +86,7 @@ STOCKS = {
             green=_TRI_X_CURVE,
             blue=_TRI_X_CURVE,
             monochrome=True,
-            grain=0.085,
+            grain=0.06,
             vignette=0.4,
         ),
         FilmStock(
@@ -96,7 +96,7 @@ STOCKS = {
             green=((0, 28), (128, 134), (255, 236)),
             blue=((0, 42), (128, 128), (255, 212)),
             saturation=0.82,
-            grain=0.03,
+            grain=0.02,
             vignette=0.25,
             instant=True,
         ),
@@ -107,7 +107,7 @@ STOCKS = {
             green=((0, 14), (128, 130), (255, 246)),
             blue=((0, 28), (128, 146), (255, 252)),
             saturation=1.05,
-            grain=0.06,
+            grain=0.042,
             vignette=0.32,
             halation=0.85,
         ),
