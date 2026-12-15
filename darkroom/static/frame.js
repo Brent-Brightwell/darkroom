@@ -16,10 +16,12 @@ const MAP_ZOOM = 3.2;
 const MAX_THUMBNAIL_PINS = 40;
 const MIN_FLIGHT_KM = 300;
 const MIN_GLOBE_FPS = 15;
+const SLOW_FLIGHTS_BEFORE_FLAT_MAP = 2;
 const SOMEWHERE_ID = "somewhere";
 // Chromium on a Pi slowly leaks memory over days of slideshow; a periodic reload keeps it fresh.
 const RELOAD_AFTER_MS = 6 * 60 * 60 * 1000;
-const GLOBE_PREFERENCE_KEY = "darkroom.globe";
+// v2: earlier builds could save "off" after a flight in a background tab, where animation is paused.
+const GLOBE_PREFERENCE_KEY = "darkroom.globe.v2";
 
 // Must match the bounds used by tools/build_map.py.
 const MAP_BOUNDS = { west: -180, east: 180, north: 84, south: -58 };
@@ -72,6 +74,11 @@ let currentSlide = "a";
 let previousPlace = null;
 let photosSinceOverview = 0;
 let globeEnabled = params.get("globe") === "on" || localStorage.getItem(GLOBE_PREFERENCE_KEY) !== "off";
+let slowFlights = 0;
+let hiddenDuringFlight = false;
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) hiddenDuringFlight = true;
+});
 
 function shuffle(items) {
   for (let i = items.length - 1; i > 0; i--) {
@@ -444,6 +451,7 @@ async function flyOnGlobe(from, to) {
   Globe.still(globeCanvas, { center: from, home: state.settings.home, places, to });
   show("globe");
   await sleep(1200);
+  hiddenDuringFlight = document.hidden;
   const fps = await Globe.fly(globeCanvas, {
     from,
     to,
@@ -451,7 +459,10 @@ async function flyOnGlobe(from, to) {
     places,
     durationMs: FLIGHT_MS / SPEED,
   });
-  if (fps < MIN_GLOBE_FPS && params.get("globe") !== "on") {
+  // A hidden tab pauses animation frames, which would read as a slow Pi.
+  if (hiddenDuringFlight || params.get("globe") === "on") return;
+  slowFlights = fps < MIN_GLOBE_FPS ? slowFlights + 1 : 0;
+  if (slowFlights >= SLOW_FLIGHTS_BEFORE_FLAT_MAP) {
     globeEnabled = false;
     localStorage.setItem(GLOBE_PREFERENCE_KEY, "off");
     console.warn(`Globe ran at ${fps.toFixed(1)} fps; using the flat map only from now on.`);
