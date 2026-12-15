@@ -225,7 +225,7 @@ input:focus, select:focus { outline: 2px solid var(--ink); outline-offset: 1px; 
 
 .primary:disabled { opacity: 0.35; cursor: default; }
 
-.settings { margin-top: 20px; }
+.settings { margin-bottom: 20px; }
 .settings fieldset { margin-top: 0; }
 
 .segmented { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }

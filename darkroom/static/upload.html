@@ -19,6 +19,21 @@
   </header>
 
   <main>
+    <section class="panel settings">
+      <fieldset>
+        <legend>Slideshow</legend>
+        <div class="segmented" id="mode-picker">
+          <label><input type="radio" name="mode" value="places"><span>By place</span></label>
+          <label><input type="radio" name="mode" value="shuffle"><span>Shuffle all</span></label>
+        </div>
+      </fieldset>
+      <div class="field home-field">
+        <span>Home <em id="home-name"></em></span>
+        <input id="home-search" type="search" placeholder="Search your home city" autocomplete="off">
+        <ul class="place-results" id="home-results"></ul>
+      </div>
+    </section>
+
     <form id="develop-form" class="panel">
       <label class="file-drop">
         <input id="photo-input" type="file" accept="image/*" multiple>
@@ -54,21 +69,6 @@
         <button class="link tear-off" id="tear-off" type="button">Tear off</button>
       </aside>
     </form>
-
-    <section class="panel settings">
-      <fieldset>
-        <legend>Slideshow</legend>
-        <div class="segmented" id="mode-picker">
-          <label><input type="radio" name="mode" value="places"><span>By place</span></label>
-          <label><input type="radio" name="mode" value="shuffle"><span>Shuffle all</span></label>
-        </div>
-      </fieldset>
-      <div class="field home-field">
-        <span>Home <em id="home-name"></em></span>
-        <input id="home-search" type="search" placeholder="Search your home city" autocomplete="off">
-        <ul class="place-results" id="home-results"></ul>
-      </div>
-    </section>
 
   </main>
   </div>
