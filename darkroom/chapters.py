@@ -123,8 +123,8 @@ def _distance_band(km_from_home: Optional[int]) -> Optional[str]:
 
 def travel_stats(photos: List[dict], chapters: List[dict]) -> dict:
     places = [c for c in chapters if c["id"] != SOMEWHERE_ID]
-    with_distance = [c for c in places if c["km_from_home"] is not None]
-    furthest = max(with_distance, key=lambda c: c["km_from_home"]) if with_distance else None
+    away = [c for c in places if c["distance"] not in (None, "home")]
+    furthest = max(away, key=lambda c: c["km_from_home"]) if away else None
     return {
         "photos": len(photos),
         "places": len(places),
