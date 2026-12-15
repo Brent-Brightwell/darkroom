@@ -6,7 +6,9 @@ import os
 import sys
 from datetime import date
 from pathlib import Path
-from typing import Optional
+from typing import List, Optional, Tuple
+
+from PIL import Image
 
 from . import create_app, film
 from .library import Library, StorageFull
@@ -48,58 +50,124 @@ def run_server(host: str, port: int, data: Path) -> None:
 
 
 def load_startup(startup_file: Path, data: Path, reset: bool) -> None:
-    spec = json.loads(startup_file.read_text("utf-8"))
+    try:
+        spec = json.loads(startup_file.read_text("utf-8"))
+    except (OSError, ValueError) as error:
+        sys.exit(f"Couldn't read {startup_file}: {error}")
+    if not isinstance(spec, dict):
+        sys.exit(f"{startup_file.name} should hold a JSON object with photos, home and card.")
     gazetteer = Gazetteer()
+    # Check everything before touching the library, so a typo never leaves a half-wiped frame.
+    photos, home, card, problems = _plan_startup(spec, startup_file.parent, gazetteer)
+    if problems:
+        sys.exit(f"Nothing was changed. Fix these in {startup_file.name} first:\n" + "\n".join(f"  - {p}" for p in problems))
+
     library = Library(data, gazetteer)
-    entries = spec.get("photos", [])
-
-    unknown = [e["stock"] for e in entries if e.get("stock") and e["stock"] not in film.STOCKS]
-    if unknown:
-        sys.exit(f"Unknown stock(s) {unknown}. Choose from: {', '.join(film.STOCKS)}")
-    missing = [e["file"] for e in entries if not (startup_file.parent / e["file"]).exists()]
-    if missing:
-        sys.exit(f"Missing photo file(s) next to {startup_file.name}: {missing}")
-
     if reset:
         library.reset()
-    for entry in entries:
+    for photo in photos:
         try:
             record = library.add(
-                (startup_file.parent / entry["file"]).read_bytes(),
-                stock=entry.get("stock"),
-                caption=entry.get("caption", ""),
-                stamp=entry.get("stamp", True),
-                location=_startup_location(entry, gazetteer),
-                taken=date.fromisoformat(entry["date"]) if entry.get("date") else None,
+                photo["path"].read_bytes(),
+                stock=photo["stock"],
+                caption=photo["caption"],
+                stamp=photo["stamp"],
+                location=photo["location"],
+                taken=photo["taken"],
             )
         except StorageFull:
-            sys.exit(f"Memory card is full; stopped before {entry['file']}.")
+            sys.exit(f"Memory card is full; stopped before {photo['path'].name}.")
         place = record["location"]["name"] if record["location"] else "no location"
-        print(f"  {entry['file']}: {film.STOCKS[record['stock']].name}, {place}")
+        print(f"  {photo['path'].name}: {film.STOCKS[record['stock']].name}, {place}")
+    if home:
+        library.update_settings(home=home)
+        print(f"  Home set to {home['name']}.")
+    if card:
+        library.set_card(card)
+        print("  Christmas card is armed: it shows the next time the frame plays.")
+
+
+def _plan_startup(spec: dict, folder: Path, gazetteer: Gazetteer) -> Tuple[List[dict], Optional[dict], Optional[dict], List[str]]:
+    problems: List[str] = []
+    entries = spec.get("photos", [])
+    if not isinstance(entries, list):
+        return [], None, None, ['"photos" should be a list.']
+
+    photos = []
+    for number, entry in enumerate(entries, start=1):
+        label = f"photo {number}"
+        if not isinstance(entry, dict) or not isinstance(entry.get("file"), str):
+            problems.append(f'{label}: needs a "file" name.')
+            continue
+        label = entry["file"]
+        path = folder / entry["file"]
+        if not path.is_file():
+            problems.append(f"{label}: file not found next to the startup file.")
+        else:
+            try:
+                with Image.open(path) as image:
+                    image.verify()
+            except Exception:
+                problems.append(f"{label}: not an image Darkroom can read.")
+        stock = entry.get("stock") or None
+        if stock is not None and stock not in film.STOCKS:
+            problems.append(f'{label}: unknown stock "{stock}". Choose from: {", ".join(film.STOCKS)}.')
+        taken = None
+        if entry.get("date"):
+            try:
+                taken = date.fromisoformat(str(entry["date"]))
+            except ValueError:
+                problems.append(f'{label}: date "{entry["date"]}" should look like 2024-07-14.')
+        location, problem = _startup_location(entry, gazetteer)
+        if problem:
+            problems.append(f"{label}: {problem}")
+        photos.append(
+            {
+                "path": path,
+                "stock": stock,
+                "caption": str(entry.get("caption") or ""),
+                "stamp": bool(entry.get("stamp", True)),
+                "location": location,
+                "taken": taken,
+            }
+        )
+
+    home = None
     if spec.get("home"):
-        home = _startup_location({"file": "home", **_as_place(spec["home"])}, gazetteer)
-        if home:
-            library.update_settings(home={k: home[k] for k in ("name", "lat", "lon")})
-            print(f"  Home set to {home['name']}.")
-    if spec.get("card"):
-        library.set_card(spec["card"])
-        print("  Christmas card queued for the next time the frame starts.")
+        location, problem = _startup_location(_as_place(spec["home"]), gazetteer)
+        if problem:
+            problems.append(f"home: {problem}")
+        elif location:
+            home = {key: location[key] for key in ("name", "lat", "lon")}
+
+    card = spec.get("card") or None
+    if card is not None and not (isinstance(card, dict) and all(isinstance(v, str) for v in card.values())):
+        problems.append('card: should be {"title": "...", "message": "...", "from": "..."} with text values.')
+        card = None
+    return photos, home, card, problems
 
 
 def _as_place(value) -> dict:
-    return {"place": value} if isinstance(value, str) else value
+    return {"place": value} if isinstance(value, str) else value if isinstance(value, dict) else {}
 
 
-def _startup_location(entry: dict, gazetteer: Gazetteer) -> Optional[dict]:
-    if "lat" in entry and "lon" in entry:
-        name = entry.get("place") or f"{entry['lat']:.3f}, {entry['lon']:.3f}"
-        return {"name": name, "lat": float(entry["lat"]), "lon": float(entry["lon"]), "source": "manual"}
+def _startup_location(entry: dict, gazetteer: Gazetteer) -> Tuple[Optional[dict], Optional[str]]:
+    if "lat" in entry or "lon" in entry:
+        try:
+            lat, lon = float(entry["lat"]), float(entry["lon"])
+        except (KeyError, TypeError, ValueError):
+            return None, "lat and lon must both be numbers."
+        if not (-90 <= lat <= 90 and -180 <= lon <= 180):
+            return None, "lat must be between -90 and 90, lon between -180 and 180."
+        nearest = gazetteer.nearest(lat, lon)
+        name = str(entry.get("place") or (nearest.label if nearest else f"{lat:.3f}, {lon:.3f}"))
+        return {"name": name, "lat": lat, "lon": lon, "source": "manual"}, None
     if entry.get("place"):
-        matches = gazetteer.search(entry["place"], limit=1)
+        matches = gazetteer.search(str(entry["place"]), limit=1)
         if matches:
-            return matches[0].as_location("manual")
-        print(f"  ! No city matched '{entry['place']}' for {entry['file']}; add lat/lon instead.")
-    return None
+            return matches[0].as_location("manual"), None
+        return None, f'no city matched "{entry["place"]}"; try just the city name, or add lat and lon.'
+    return None, None
 
 
 if __name__ == "__main__":
