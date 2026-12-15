@@ -49,12 +49,14 @@ class FilmStock:
     monochrome: bool = False
     halation: float = 0.0
     instant: bool = False
+    original: bool = False
 
     def lookup_table(self) -> List[int]:
         return _curve(self.red) + _curve(self.green) + _curve(self.blue)
 
 
 _TRI_X_CURVE = ((0, 6), (64, 44), (128, 132), (192, 214), (255, 252))
+_IDENTITY_CURVE = ((0, 0), (255, 255))
 
 STOCKS = {
     stock.key: stock
@@ -111,12 +113,20 @@ STOCKS = {
             vignette=0.32,
             halation=0.85,
         ),
+        FilmStock(
+            key="original",
+            name="Original",
+            red=_IDENTITY_CURVE,
+            green=_IDENTITY_CURVE,
+            blue=_IDENTITY_CURVE,
+            original=True,
+        ),
     )
 }
 
 
 def random_stock_key() -> str:
-    return random.choice(list(STOCKS))
+    return random.choice([key for key, stock in STOCKS.items() if not stock.original])
 
 
 def develop(
@@ -128,6 +138,8 @@ def develop(
     caption: str = "",
 ) -> Image.Image:
     image = _frame_for_stock(original.convert("RGB"), stock)
+    if stock.original:
+        return _date_stamp(image, taken) if stamp and taken else image
     if stock.monochrome:
         image = image.convert("L", (0.35, 0.5, 0.15, 0)).convert("RGB")
     image = image.point(stock.lookup_table())

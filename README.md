@@ -1,7 +1,8 @@
 # Darkroom
 
 A Raspberry Pi 3B photo frame for a TV. Photos uploaded from a phone get "developed" in a vintage
-film stock (Kodachrome 64, Portra 400, Tri-X 400, Polaroid, CineStill 800T) and join a slideshow.
+film stock (Kodachrome 64, Portra 400, Tri-X 400, Polaroid, CineStill 800T), or kept as they are
+with no film, and join a slideshow.
 Photos are grouped into places: the frame flies a globe to each place, shows a trip receipt and a
 passport stamp, then plays that place's photos. Everything runs offline on the Pi.
 
@@ -27,7 +28,7 @@ uv run darkroom startup startup/startup.json --reset
 ```
 
 Per photo: `file` (required), `stock` (one of `kodachrome64`, `portra400`, `trix400`, `polaroid`,
-`cinestill800t`; random if omitted), `caption`, `date` (`YYYY-MM-DD`, overrides EXIF), `stamp`
+`cinestill800t`, or `original` for no film; a random film if omitted), `caption`, `date` (`YYYY-MM-DD`, overrides EXIF), `stamp`
 (date stamp, default `true`), and a location: `place` (a city search like `"Lisbon, Portugal"`)
 or `lat`/`lon`. Without a location the photo's GPS data is used, if any. Places can be typed as
 `"Portland, Oregon"`, `"Austin, TX"`, `"Calgary, AB"` or `"London, UK"`.

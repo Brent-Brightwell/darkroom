@@ -36,6 +36,7 @@ def create_app(data_dir: Path, public_port: int = 80) -> Flask:
             **record,
             "stock_name": stock.name,
             "instant": stock.instant,
+            "original": stock.original,
             "image": f"/media/developed/{record['id']}.jpg?v={version}",
             "thumb": f"/media/thumbs/{record['id']}.jpg?v={version}",
         }
@@ -95,7 +96,7 @@ def create_app(data_dir: Path, public_port: int = 80) -> Flask:
 
     @app.get("/api/stocks")
     def stocks():
-        return jsonify([{"key": s.key, "name": s.name} for s in film.STOCKS.values()])
+        return jsonify([{"key": s.key, "name": s.name, "original": s.original} for s in film.STOCKS.values()])
 
     @app.get("/api/places")
     def places():
