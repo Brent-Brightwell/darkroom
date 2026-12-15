@@ -49,3 +49,5 @@ echo
 echo "Done. Load your photos with:"
 echo "  $REPO_DIR/.venv/bin/python -m darkroom startup $REPO_DIR/startup/startup.json --reset --data $DATA_DIR"
 echo "Then reboot: sudo reboot"
+echo "Showing the card on a test run marks it seen. Re-arm it right before gifting with:"
+echo "  $REPO_DIR/.venv/bin/python -m darkroom card on --data $DATA_DIR"

@@ -31,9 +31,15 @@ def main() -> None:
     startup.add_argument("--data", type=Path, default=DEFAULT_DATA)
     startup.add_argument("--reset", action="store_true", help="Delete every photo first")
 
+    card = commands.add_parser("card", help="Re-arm or check the Christmas card")
+    card.add_argument("action", choices=("on", "off", "status"), help="on: show it on the next loop of the frame")
+    card.add_argument("--data", type=Path, default=DEFAULT_DATA)
+
     args = parser.parse_args()
     if args.command == "serve":
         run_server(args.host, args.port, args.data)
+    elif args.command == "card":
+        manage_card(args.action, args.data)
     else:
         load_startup(args.startup_file, args.data, args.reset)
 
@@ -47,6 +53,16 @@ def run_server(host: str, port: int, data: Path) -> None:
         return
     print(f"Darkroom serving on http://{host}:{port}")
     serve(app, host=host, port=port, threads=4)
+
+
+def manage_card(action: str, data: Path) -> None:
+    library = Library(data, Gazetteer())
+    if not library.snapshot()["card"]:
+        sys.exit("No Christmas card is loaded. Add a \"card\" to startup.json and run `darkroom startup` first.")
+    if action != "status":
+        library.set_card_visible(action == "on")
+    armed = library.snapshot()["show_card"]
+    print("Christmas card is armed: it shows on the next loop of the frame." if armed else "Christmas card is off.")
 
 
 def load_startup(startup_file: Path, data: Path, reset: bool) -> None:
@@ -85,6 +101,7 @@ def load_startup(startup_file: Path, data: Path, reset: bool) -> None:
     if card:
         library.set_card(card)
         print("  Christmas card is armed: it shows the next time the frame plays.")
+        print("  It's marked seen once shown, so after testing run `darkroom card on` before gifting.")
 
 
 def _plan_startup(spec: dict, folder: Path, gazetteer: Gazetteer) -> Tuple[List[dict], Optional[dict], Optional[dict], List[str]]:
