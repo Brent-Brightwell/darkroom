@@ -19,9 +19,11 @@ from .places import Gazetteer
 log = logging.getLogger(__name__)
 
 ORIGINAL_EDGE = 1920
-# Only JPEGs can decode at reduced size; anything else is decoded whole, at ~3 bytes a pixel, next to
-# Chromium in 1 GB. 50 MP still lets a 48 MP iPhone HEIC through.
-MAX_FULL_DECODE_PIXELS = 50_000_000
+# Only JPEGs can decode at reduced size; anything else is decoded whole at up to 4 bytes a pixel, and
+# HEIC needs a second decode buffer, next to Chromium in 1 GB. 25 MP still takes a 24 MP iPhone HEIC.
+MAX_FULL_DECODE_PIXELS = 25_000_000
+# Modes Pillow can resize directly, so a big decode is shrunk before convert() makes a second copy.
+RESIZABLE_MODES = ("RGB", "RGBA", "L", "LA")
 ORIGINAL_QUALITY = 85
 DEVELOPED_QUALITY = 85
 THUMB_QUALITY = 80
@@ -362,6 +364,8 @@ def _load_downscaled(image: Image.Image) -> Image.Image:
         # JPEG only: decode straight at 1/2, 1/4 or 1/8 size, never below the target. Other formats ignore it.
         image.draft("RGB", (round(image.width * scale), round(image.height * scale)))
     orientation = image.getexif().get(0x0112, 1)
+    if image.mode in RESIZABLE_MODES:
+        image.thumbnail((ORIGINAL_EDGE, ORIGINAL_EDGE), Image.LANCZOS)
     image = image.convert("RGB")
     image.thumbnail((ORIGINAL_EDGE, ORIGINAL_EDGE), Image.LANCZOS)
     image.getexif()[0x0112] = orientation
