@@ -149,8 +149,14 @@ class Library:
             (folder / f"{photo_id}.jpg").unlink(missing_ok=True)
 
     def reset(self) -> None:
-        for photo in self.snapshot()["photos"]:
-            self.delete(photo["id"])
+        """Back to a new frame: no photos, default settings, no passport photo and no card."""
+        with self._work_lock, self._lock:
+            self._reload_if_changed()
+            self._state = {**_empty_state(), "revision": self._state["revision"]}
+            self._save()
+        for folder in (self.originals, self.developed, self.thumbs, self.passport):
+            for file in folder.glob("*.jpg"):
+                file.unlink(missing_ok=True)
 
     def free_bytes(self) -> int:
         return shutil.disk_usage(self.root).free

@@ -29,7 +29,7 @@ def main() -> None:
     startup = commands.add_parser("startup", help="Load the starting photos and card from a startup.json")
     startup.add_argument("startup_file", type=Path)
     startup.add_argument("--data", type=Path, default=DEFAULT_DATA)
-    startup.add_argument("--reset", action="store_true", help="Delete every photo first")
+    startup.add_argument("--reset", action="store_true", help="Start from a new frame: delete every photo, setting and the card first")
 
     card = commands.add_parser("card", help="Re-arm or check the Christmas card")
     card.add_argument("action", choices=("on", "off", "status"), help="on: show it on the next loop of the frame")
