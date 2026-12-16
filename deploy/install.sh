@@ -30,6 +30,12 @@ if [ "$(hostname)" != "darkroom" ]; then
   sudo raspi-config nonint do_hostname darkroom
 fi
 
+echo "==> Keep Wi-Fi awake"
+# The Pi's Wi-Fi power saving lets the frame drop off the network or answer slowly after sitting idle.
+# Takes effect from the next reboot, so an install over Wi-Fi doesn't cut its own connection.
+sudo mkdir -p /etc/NetworkManager/conf.d
+printf '[connection]\nwifi.powersave = 2\n' | sudo tee /etc/NetworkManager/conf.d/darkroom-wifi.conf >/dev/null
+
 echo "==> Keep the SD card free for photos"
 sudo mkdir -p /etc/systemd/journald.conf.d
 printf '[Journal]\nSystemMaxUse=50M\n' | sudo tee /etc/systemd/journald.conf.d/darkroom.conf >/dev/null
