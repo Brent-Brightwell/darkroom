@@ -8,7 +8,7 @@ RUN_USER="$(id -un)"
 
 echo "==> Python environment"
 sudo apt-get update
-sudo apt-get install -y curl
+sudo apt-get install -y curl avahi-utils
 if ! command -v uv >/dev/null && [ ! -x "$HOME/.local/bin/uv" ]; then
   curl -LsSf https://astral.sh/uv/install.sh | sh
 fi

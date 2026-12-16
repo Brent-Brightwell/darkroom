@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import socket
+import subprocess
 import time
 from pathlib import Path
 from typing import Optional
@@ -201,10 +202,35 @@ def _manual_location(value) -> Optional[dict]:
     return {"name": str(value.get("name") or f"{lat:.3f}, {lon:.3f}"), "lat": lat, "lon": lon, "source": "manual"}
 
 
+MDNS_NAME_TTL_SECONDS = 300
+_mdns_cache = {"ip": None, "name": None, "at": 0.0}
+
+
 def _address(port: int) -> dict:
-    host = socket.gethostname().split(".")[0].lower()
+    ip = _lan_ip()
     suffix = "" if port == 80 else f":{port}"
-    return {"url": f"http://{host}.local{suffix}", "ip": _lan_ip(), "port": port}
+    return {"url": f"http://{_mdns_name(ip)}{suffix}", "ip": ip, "port": port}
+
+
+# Avahi renames the frame to darkroom-2.local when another device already has the name, so ask it
+# which name it published rather than trusting the hostname. Cached: the TV polls every few seconds.
+def _mdns_name(ip: Optional[str]) -> str:
+    fallback = f"{socket.gethostname().split('.')[0].lower()}.local"
+    if not ip:
+        return fallback
+    now = time.monotonic()
+    if _mdns_cache["ip"] != ip or now - _mdns_cache["at"] > MDNS_NAME_TTL_SECONDS:
+        _mdns_cache.update(ip=ip, name=_avahi_name(ip), at=now)
+    return _mdns_cache["name"] or fallback
+
+
+def _avahi_name(ip: str) -> Optional[str]:
+    try:
+        result = subprocess.run(["avahi-resolve-address", ip], capture_output=True, text=True, timeout=3)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    parts = result.stdout.split()
+    return parts[1].lower() if result.returncode == 0 and len(parts) == 2 and parts[1].endswith(".local") else None
 
 
 def _lan_ip() -> Optional[str]:
