@@ -23,8 +23,21 @@ COUNTRY_ALIASES = {
     "czech republic": "CZ", "korea": "KR", "ivory coast": "CI", "burma": "MM", "macedonia": "MK",
     "turkiye": "TR", "the bahamas": "BS", "the gambia": "GM", "vatican": "VA",
 }
-# GeoNames uses numeric codes for these, so "Calgary, AB" or "Perth, WA" needs a lookup.
+# GeoNames uses numeric codes for these, and leaves some US codes blank, so "Calgary, AB",
+# "Perth, WA" or "Phoenix, AZ" needs a lookup.
 REGION_ABBREVIATIONS = {
+    "US": {
+        "al": "Alabama", "ak": "Alaska", "az": "Arizona", "ar": "Arkansas", "ca": "California",
+        "co": "Colorado", "ct": "Connecticut", "de": "Delaware", "dc": "District of Columbia", "fl": "Florida",
+        "ga": "Georgia", "hi": "Hawaii", "id": "Idaho", "il": "Illinois", "in": "Indiana", "ia": "Iowa",
+        "ks": "Kansas", "ky": "Kentucky", "la": "Louisiana", "me": "Maine", "md": "Maryland",
+        "ma": "Massachusetts", "mi": "Michigan", "mn": "Minnesota", "ms": "Mississippi", "mo": "Missouri",
+        "mt": "Montana", "ne": "Nebraska", "nv": "Nevada", "nh": "New Hampshire", "nj": "New Jersey",
+        "nm": "New Mexico", "ny": "New York", "nc": "North Carolina", "nd": "North Dakota", "oh": "Ohio",
+        "ok": "Oklahoma", "or": "Oregon", "pa": "Pennsylvania", "ri": "Rhode Island", "sc": "South Carolina",
+        "sd": "South Dakota", "tn": "Tennessee", "tx": "Texas", "ut": "Utah", "vt": "Vermont",
+        "va": "Virginia", "wa": "Washington", "wv": "West Virginia", "wi": "Wisconsin", "wy": "Wyoming",
+    },
     "CA": {
         "ab": "Alberta", "bc": "British Columbia", "mb": "Manitoba", "nb": "New Brunswick",
         "nl": "Newfoundland and Labrador", "nt": "Northwest Territories", "ns": "Nova Scotia",
@@ -51,7 +64,17 @@ class Place:
 
     @property
     def label(self) -> str:
+        """"City, ST" in the US, where a country alone can't tell two Paysons apart; "City, Country" elsewhere."""
+        if self.country_code == "US" and self.region:
+            return f"{self.name}, {self.state_abbreviation or self.region}"
         return f"{self.name}, {self.country}" if self.country else self.name
+
+    @property
+    def state_abbreviation(self) -> str:
+        for abbreviation, region in REGION_ABBREVIATIONS["US"].items():
+            if region == self.region:
+                return abbreviation.upper()
+        return ""
 
     @property
     def detail(self) -> str:

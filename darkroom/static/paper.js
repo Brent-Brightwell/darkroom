@@ -139,7 +139,7 @@ const Paper = (() => {
 
   function placeStamp(chapter) {
     const [city] = chapter.name.split(",");
-    return stamp({ top: city, middle: monthYear(chapter.last_date), bottom: chapter.country || "", seed: chapter.id });
+    return stamp({ top: city, middle: monthYear(chapter.last_date), bottom: chapter.state || chapter.country || "", seed: chapter.id });
   }
 
   function barcode(seed) {
