@@ -45,6 +45,13 @@ if ! grep -q "deploy/kiosk.sh" "$AUTOSTART"; then
   echo "$REPO_DIR/deploy/kiosk.sh &" >> "$AUTOSTART"
 fi
 
+# TODO: Add DARKROOM_SETUP=gift|blank so one install covers both kinds of frame.
+#   gift:  run `darkroom startup startup/startup.json --reset --data $DATA_DIR` here and arm the card,
+#          failing the install if startup/startup.json is missing, so the frame boots with the photos.
+#   blank: skip startup.json and the card, and start with an empty library and home unset, so the owner
+#          fills it from their phone. Should not need anything in startup/.
+#   Default to blank, so a frame is never gifted with someone else's photos by mistake. Replace the
+#   echo lines below with a line that says which setup was used, and document DARKROOM_SETUP in README.md.
 echo
 echo "Done. Load your photos with:"
 echo "  $REPO_DIR/.venv/bin/python -m darkroom startup $REPO_DIR/startup/startup.json --reset --data $DATA_DIR"
