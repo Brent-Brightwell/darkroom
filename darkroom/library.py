@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import io
 import json
+import logging
 import os
 import secrets
 import shutil
@@ -14,6 +15,8 @@ from PIL import Image, ImageOps
 
 from . import exif, film
 from .places import Gazetteer
+
+log = logging.getLogger(__name__)
 
 ORIGINAL_EDGE = 1920
 ORIGINAL_QUALITY = 85
@@ -49,13 +52,14 @@ class Library:
         for folder in (self.originals, self.developed, self.thumbs, self.passport):
             folder.mkdir(parents=True, exist_ok=True)
         self._index = self.root / "index.json"
+        self._backup = self.root / "index.json.bak"
         self._gazetteer = gazetteer
         self._lock = threading.RLock()
         # A Pi 3B has 1 GB shared with Chromium: develop one photo at a time, and keep edits to a
         # photo from interleaving (each reads, develops for seconds, then writes back).
         self._work_lock = threading.RLock()
-        self._loaded_mtime: Optional[float] = None
-        self._state = {"photos": [], "card": None, "show_card": False, "settings": dict(DEFAULT_SETTINGS)}
+        self._loaded_signature: Optional[tuple] = None
+        self._state = _empty_state()
         self._reload_if_changed()
 
     def snapshot(self) -> dict:
@@ -172,7 +176,7 @@ class Library:
         """Changes whenever photos, settings or the card change, so clients can skip unchanged polls."""
         with self._lock:
             self._reload_if_changed()
-            return str(self._index.stat().st_mtime_ns) if self._index.exists() else "0"
+            return str(self._state["revision"])
 
     def update_settings(self, *, mode=UNCHANGED, home=UNCHANGED) -> dict:
         with self._lock:
@@ -244,20 +248,72 @@ class Library:
         film.thumbnail(developed).save(self.thumbs / f"{record['id']}.jpg", quality=THUMB_QUALITY)
 
     # The startup CLI writes the index while the server is running, so re-read whenever it changed on disk.
+    # Every save replaces the file, so a new inode marks a change even within one mtime tick.
     def _reload_if_changed(self) -> None:
-        if not self._index.exists():
+        signature = _signature(self._index)
+        if signature is None or signature == self._loaded_signature:
             return
-        mtime = self._index.stat().st_mtime
-        if mtime != self._loaded_mtime:
-            self._state = json.loads(self._index.read_text("utf-8"))
-            self._state.setdefault("settings", dict(DEFAULT_SETTINGS))
-            self._loaded_mtime = mtime
+        state = _read_state(self._index)
+        if state is None:
+            log.warning("index.json is unreadable; falling back to index.json.bak")
+            state = _read_state(self._backup)
+        if state is not None:
+            self._state = state
+        elif self._loaded_signature is None:
+            log.error("index.json and its backup are both unreadable; starting with an empty library")
+            shutil.copyfile(self._index, self.root / f"index.json.unreadable-{datetime.now():%Y%m%d-%H%M%S}")
+        self._loaded_signature = signature
 
+    # Most people will turn the frame off at the wall, so a save has to survive a power cut at any moment.
     def _save(self) -> None:
-        temporary = self._index.with_suffix(".tmp")
-        temporary.write_text(json.dumps(self._state, indent=2), "utf-8")
-        os.replace(temporary, self._index)
-        self._loaded_mtime = self._index.stat().st_mtime
+        self._state["revision"] += 1
+        text = json.dumps(self._state, indent=2)
+        _write_atomically(self._index, text)
+        _write_atomically(self._backup, text)
+        self._loaded_signature = _signature(self._index)
+
+
+def _empty_state() -> dict:
+    return {"photos": [], "card": None, "show_card": False, "settings": dict(DEFAULT_SETTINGS), "revision": 0}
+
+
+def _read_state(path: Path) -> Optional[dict]:
+    try:
+        state = json.loads(path.read_text("utf-8"))
+    except (OSError, UnicodeDecodeError, ValueError):
+        return None
+    if not isinstance(state, dict) or not isinstance(state.get("photos", []), list):
+        return None
+    defaults = _empty_state()
+    settings = state.get("settings")
+    state["settings"] = {**defaults["settings"], **(settings if isinstance(settings, dict) else {})}
+    for key in ("photos", "card", "show_card", "revision"):
+        state.setdefault(key, defaults[key])
+    if not isinstance(state["revision"], int):
+        state["revision"] = 0
+    return state
+
+
+def _signature(path: Path) -> Optional[tuple]:
+    try:
+        stat = path.stat()
+    except FileNotFoundError:
+        return None
+    return (stat.st_ino, stat.st_mtime_ns, stat.st_size)
+
+
+def _write_atomically(path: Path, text: str) -> None:
+    temporary = path.with_name(path.name + ".tmp")
+    with open(temporary, "w", encoding="utf-8") as file:
+        file.write(text)
+        file.flush()
+        os.fsync(file.fileno())
+    os.replace(temporary, path)
+    directory = os.open(path.parent, os.O_RDONLY)
+    try:
+        os.fsync(directory)
+    finally:
+        os.close(directory)
 
 
 def _load_downscaled(image: Image.Image) -> Image.Image:
