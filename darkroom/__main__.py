@@ -11,7 +11,7 @@ from typing import List, Optional, Tuple
 from PIL import Image
 
 from . import create_app, film
-from .library import Library, StorageFull
+from .library import ImageTooLarge, Library, StorageFull, check_decodable
 from .places import Gazetteer
 
 DEFAULT_DATA = Path(os.environ.get("DARKROOM_DATA", "var"))
@@ -123,7 +123,10 @@ def _plan_startup(spec: dict, folder: Path, gazetteer: Gazetteer) -> Tuple[List[
         else:
             try:
                 with Image.open(path) as image:
+                    check_decodable(image)
                     image.verify()
+            except (ImageTooLarge, Image.DecompressionBombError):
+                problems.append(f"{label}: too many pixels for the Pi to develop; export a smaller copy or a JPEG.")
             except Exception:
                 problems.append(f"{label}: not an image Darkroom can read.")
         stock = entry.get("stock") or None

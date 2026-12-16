@@ -19,6 +19,9 @@ from .places import Gazetteer
 log = logging.getLogger(__name__)
 
 ORIGINAL_EDGE = 1920
+# Only JPEGs can decode at reduced size; anything else is decoded whole, at ~3 bytes a pixel, next to
+# Chromium in 1 GB. 50 MP still lets a 48 MP iPhone HEIC through.
+MAX_FULL_DECODE_PIXELS = 50_000_000
 ORIGINAL_QUALITY = 85
 DEVELOPED_QUALITY = 85
 THUMB_QUALITY = 80
@@ -36,6 +39,10 @@ class PhotoNotFound(KeyError):
 
 
 class StorageFull(RuntimeError):
+    pass
+
+
+class ImageTooLarge(ValueError):
     pass
 
 
@@ -83,7 +90,7 @@ class Library:
             return self._add(data, stock=stock, caption=caption, stamp=stamp, location=location, taken=taken)
 
     def _add(self, data: bytes, *, stock, caption, stamp, location, taken) -> dict:
-        image = Image.open(io.BytesIO(data))
+        image = open_image(data)
         taken = taken or exif.taken_date(image)
         coordinates = exif.gps_coordinates(image)
         original = _load_downscaled(image)
@@ -199,8 +206,9 @@ class Library:
         """Crops to the 3:4 passport slot; the version changes so phones fetch the new file."""
         if self.free_bytes() < RESERVED_FREE_BYTES:
             raise StorageFull()
-        image = _load_downscaled(Image.open(io.BytesIO(data)))
-        ImageOps.fit(image, PASSPORT_SIZE, Image.LANCZOS).save(self.passport / "photo.jpg", quality=ORIGINAL_QUALITY)
+        with self._work_lock:
+            image = _load_downscaled(open_image(data))
+            ImageOps.fit(image, PASSPORT_SIZE, Image.LANCZOS).save(self.passport / "photo.jpg", quality=ORIGINAL_QUALITY)
         return self._set_passport_version(secrets.token_hex(4))
 
     def clear_passport_photo(self) -> dict:
@@ -320,6 +328,21 @@ def _write_atomically(path: Path, text: str) -> None:
         os.fsync(directory)
     finally:
         os.close(directory)
+
+
+def open_image(data: bytes) -> Image.Image:
+    """Opens without decoding; refuses images too big to decode on a Pi 3B."""
+    try:
+        image = Image.open(io.BytesIO(data))
+    except Image.DecompressionBombError as error:
+        raise ImageTooLarge() from error
+    check_decodable(image)
+    return image
+
+
+def check_decodable(image: Image.Image) -> None:
+    if image.format != "JPEG" and image.width * image.height > MAX_FULL_DECODE_PIXELS:
+        raise ImageTooLarge()
 
 
 def _load_downscaled(image: Image.Image) -> Image.Image:

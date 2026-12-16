@@ -9,7 +9,7 @@ from PIL import UnidentifiedImageError
 
 from . import film
 from .chapters import build_chapters, travel_stats
-from .library import UNCHANGED, Library, PhotoNotFound, StorageFull
+from .library import UNCHANGED, ImageTooLarge, Library, PhotoNotFound, StorageFull
 from .places import Gazetteer
 
 try:
@@ -163,6 +163,10 @@ def create_app(data_dir: Path, public_port: int = 80) -> Flask:
     @app.errorhandler(StorageFull)
     def storage_full(_error):
         return jsonify(error="The frame's memory card is full. Delete some photos to make room."), 507
+
+    @app.errorhandler(ImageTooLarge)
+    def image_too_large(_error):
+        return jsonify(error="That photo has too many pixels for the frame. Try a smaller copy, or a JPEG."), 413
 
     @app.errorhandler(413)
     def too_large(_error):
