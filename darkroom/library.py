@@ -96,7 +96,7 @@ class Library:
         original = _load_downscaled(image)
 
         photo_id = secrets.token_hex(6)
-        original.save(self.originals / f"{photo_id}.jpg", quality=ORIGINAL_QUALITY)
+        _save_jpeg(original, self.originals / f"{photo_id}.jpg", ORIGINAL_QUALITY)
         record = {
             "id": photo_id,
             "stock": stock if stock in film.STOCKS else film.random_stock_key(),
@@ -162,7 +162,7 @@ class Library:
             self._state = {**_empty_state(), "revision": self._state["revision"]}
             self._save()
         for folder in (self.originals, self.developed, self.thumbs, self.passport):
-            for file in folder.glob("*.jpg"):
+            for file in folder.glob("*.jpg*"):
                 file.unlink(missing_ok=True)
 
     def free_bytes(self) -> int:
@@ -208,7 +208,7 @@ class Library:
             raise StorageFull()
         with self._work_lock:
             image = _load_downscaled(open_image(data))
-            ImageOps.fit(image, PASSPORT_SIZE, Image.LANCZOS).save(self.passport / "photo.jpg", quality=ORIGINAL_QUALITY)
+            _save_jpeg(ImageOps.fit(image, PASSPORT_SIZE, Image.LANCZOS), self.passport / "photo.jpg", ORIGINAL_QUALITY)
         return self._set_passport_version(secrets.token_hex(4))
 
     def clear_passport_photo(self) -> dict:
@@ -258,8 +258,8 @@ class Library:
             stamp=record["stamp"],
             caption=record["caption"],
         )
-        developed.save(self.developed / f"{record['id']}.jpg", quality=DEVELOPED_QUALITY)
-        film.thumbnail(developed).save(self.thumbs / f"{record['id']}.jpg", quality=THUMB_QUALITY)
+        _save_jpeg(developed, self.developed / f"{record['id']}.jpg", DEVELOPED_QUALITY)
+        _save_jpeg(film.thumbnail(developed), self.thumbs / f"{record['id']}.jpg", THUMB_QUALITY)
 
     # The startup CLI writes the index while the server is running, so re-read whenever it changed on disk.
     # Every save replaces the file, so a new inode marks a change even within one mtime tick.
@@ -317,9 +317,18 @@ def _signature(path: Path) -> Optional[tuple]:
 
 
 def _write_atomically(path: Path, text: str) -> None:
+    _replace_durably(path, lambda file: file.write(text.encode("utf-8")))
+
+
+# The index is fsynced right after, so an image left half-written by a power cut would be listed but broken.
+def _save_jpeg(image: Image.Image, path: Path, quality: int) -> None:
+    _replace_durably(path, lambda file: image.save(file, "JPEG", quality=quality))
+
+
+def _replace_durably(path: Path, write) -> None:
     temporary = path.with_name(path.name + ".tmp")
-    with open(temporary, "w", encoding="utf-8") as file:
-        file.write(text)
+    with open(temporary, "wb") as file:
+        write(file)
         file.flush()
         os.fsync(file.fileno())
     os.replace(temporary, path)
