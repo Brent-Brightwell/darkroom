@@ -20,6 +20,12 @@ const SLOW_FLIGHTS_BEFORE_FLAT_MAP = 2;
 const SOMEWHERE_ID = "somewhere";
 // Chromium on a Pi slowly leaks memory over days of slideshow; a periodic reload keeps it fresh.
 const RELOAD_AFTER_MS = 6 * 60 * 60 * 1000;
+// No one will be around to fix a frozen TV: a slideshow that stops moving reloads itself, and the
+// heartbeat lets deploy/kiosk.sh restart Chromium when the page itself has crashed.
+const HEARTBEAT_MS = 30 * 1000;
+const STALLED_AFTER_MS = 5 * 60 * 1000;
+const ERROR_PAUSE_MS = 5000;
+const ERRORS_BEFORE_RELOAD = 3;
 // v2: earlier builds could save "off" after a flight in a background tab, where animation is paused.
 const GLOBE_PREFERENCE_KEY = "darkroom.globe.v2";
 
@@ -63,7 +69,11 @@ const SCENES_WITH_ADDRESS = ["map", "globe", "title"];
 
 const params = new URLSearchParams(location.search);
 const SPEED = Number(params.get("speed")) || 1;
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms / SPEED));
+let lastProgress = Date.now();
+const sleep = (ms) => {
+  lastProgress = Date.now();
+  return new Promise((resolve) => setTimeout(resolve, ms / SPEED));
+};
 
 const startedAt = Date.now();
 const knownIds = new Set();
@@ -578,25 +588,55 @@ function showEmpty() {
   show("empty");
 }
 
+// Reloading while the server is down would strand the kiosk on Chromium's error page.
+async function reloadIfServerUp() {
+  try {
+    const response = await fetch("/api/state?revision=", { cache: "no-store" });
+    if (!response.ok) return false;
+  } catch {
+    return false;
+  }
+  location.reload();
+  return true;
+}
+
+async function playOnce() {
+  await refresh();
+  if (state.show_card && state.card) {
+    await showCard();
+  } else if (state.photos.length === 0) {
+    showEmpty();
+    await sleep(EMPTY_POLL_MS);
+  } else if (state.settings.mode === "shuffle") {
+    await playShuffle();
+  } else {
+    await playChapter();
+  }
+}
+
 async function run() {
   await Globe.load(MAP_BOUNDS).catch(() => {});
+  let errors = 0;
   for (;;) {
-    if (Date.now() - startedAt > RELOAD_AFTER_MS) {
-      location.reload();
-      return;
-    }
-    await refresh();
-    if (state.show_card && state.card) {
-      await showCard();
-    } else if (state.photos.length === 0) {
-      showEmpty();
-      await sleep(EMPTY_POLL_MS);
-    } else if (state.settings.mode === "shuffle") {
-      await playShuffle();
-    } else {
-      await playChapter();
+    if (Date.now() - startedAt > RELOAD_AFTER_MS && (await reloadIfServerUp())) return;
+    try {
+      await playOnce();
+      errors = 0;
+    } catch (error) {
+      console.error(error);
+      errors++;
+      if (errors >= ERRORS_BEFORE_RELOAD && (await reloadIfServerUp())) return;
+      await sleep(ERROR_PAUSE_MS);
     }
   }
 }
+
+setInterval(async () => {
+  if (Date.now() - lastProgress > STALLED_AFTER_MS) {
+    await reloadIfServerUp();
+    return;
+  }
+  fetch("/api/frame/alive", { method: "POST" }).catch(() => {});
+}, HEARTBEAT_MS);
 
 run();

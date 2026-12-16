@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import socket
+import time
 from pathlib import Path
 from typing import Optional
 
@@ -145,6 +146,19 @@ def create_app(data_dir: Path, public_port: int = 80) -> Flask:
     def remove(photo_id: str):
         library.delete(photo_id)
         return "", 204
+
+    heartbeat = {"at": time.monotonic()}
+
+    @app.post("/api/frame/alive")
+    def frame_alive():
+        heartbeat["at"] = time.monotonic()
+        return "", 204
+
+    # Plain seconds, so deploy/kiosk.sh can read it without a JSON parser. Counts from server start
+    # until the first heartbeat, so a restarted server doesn't look like a dead frame.
+    @app.get("/api/frame/alive")
+    def frame_quiet_seconds():
+        return str(int(time.monotonic() - heartbeat["at"])), 200, {"Content-Type": "text/plain"}
 
     @app.post("/api/card/show")
     def show_card():
