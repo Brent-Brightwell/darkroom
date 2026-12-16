@@ -11,7 +11,7 @@ from typing import List, Optional, Tuple
 from PIL import Image
 
 from . import create_app, film
-from .library import ImageTooLarge, Library, StorageFull, check_decodable
+from .library import ORIGINAL_EDGE, ImageTooLarge, Library, StorageFull, check_decodable
 from .places import Gazetteer
 
 DEFAULT_DATA = Path(os.environ.get("DARKROOM_DATA", "var"))
@@ -81,6 +81,8 @@ def load_startup(startup_file: Path, data: Path, reset: bool) -> None:
     library = Library(data, gazetteer)
     if reset:
         library.reset()
+    # The library may already be wiped, so a photo that fails still leaves home and the card set.
+    skipped = []
     for photo in photos:
         try:
             record = library.add(
@@ -92,7 +94,11 @@ def load_startup(startup_file: Path, data: Path, reset: bool) -> None:
                 taken=photo["taken"],
             )
         except StorageFull:
-            sys.exit(f"Memory card is full; stopped before {photo['path'].name}.")
+            skipped.append(f"{photo['path'].name} and the rest: the memory card is full")
+            break
+        except Exception as error:
+            skipped.append(f"{photo['path'].name}: {error}")
+            continue
         place = record["location"]["name"] if record["location"] else "no location"
         print(f"  {photo['path'].name}: {film.STOCKS[record['stock']].name}, {place}")
     if home:
@@ -102,6 +108,8 @@ def load_startup(startup_file: Path, data: Path, reset: bool) -> None:
         library.set_card(card)
         print("  Christmas card is armed: it shows the next time the frame plays.")
         print("  It's marked seen once shown, so after testing run `darkroom card on` before gifting.")
+    if skipped:
+        sys.exit("These photos were not loaded:\n" + "\n".join(f"  - {line}" for line in skipped))
 
 
 def _plan_startup(spec: dict, folder: Path, gazetteer: Gazetteer) -> Tuple[List[dict], Optional[dict], Optional[dict], List[str]]:
@@ -122,9 +130,11 @@ def _plan_startup(spec: dict, folder: Path, gazetteer: Gazetteer) -> Tuple[List[
             problems.append(f"{label}: file not found next to the startup file.")
         else:
             try:
+                # verify() doesn't decode JPEG data, so a file cut short in copying would pass it.
                 with Image.open(path) as image:
                     check_decodable(image)
-                    image.verify()
+                    image.draft("RGB", (ORIGINAL_EDGE, ORIGINAL_EDGE))
+                    image.load()
             except (ImageTooLarge, Image.DecompressionBombError):
                 problems.append(f"{label}: too many pixels for the Pi to develop; export a smaller copy or a JPEG.")
             except Exception:
