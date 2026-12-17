@@ -109,10 +109,14 @@ function show(name) {
 
 // The upload address stays discoverable after the empty screen is gone; being offline is shown everywhere.
 function updateAddressTag(sceneName) {
-  const { url, ip, port } = state.address || {};
-  const offline = !ip;
+  const { url, ip, port, wifi, setup_ssid: setupSsid } = state.address || {};
+  const offline = !ip || ["hotspot", "offline", "connecting"].includes(wifi);
   addressTag.classList.toggle("offline", offline);
-  if (offline) {
+  if (wifi === "hotspot") {
+    addressTag.replaceChildren("To connect the frame, join the Wi-Fi ", element("b", "", setupSsid), " on your phone");
+  } else if (wifi === "connecting") {
+    addressTag.textContent = "Joining Wi-Fi…";
+  } else if (offline) {
     addressTag.textContent = "Not connected to Wi-Fi · photos can't be added";
   } else {
     // Android and some routers can't open .local names, so the IP is always shown too.

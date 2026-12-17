@@ -680,6 +680,16 @@ function renderSettings(settings) {
   homeName.textContent = settings.home ? settings.home.name : "(not set)";
 }
 
+async function renderWifi() {
+  try {
+    const status = await api("/api/wifi");
+    document.getElementById("wifi-name").textContent = status.ssid || "";
+    document.getElementById("wifi-field").hidden = status.mode !== "online";
+  } catch {
+    // Wi-Fi status is optional: without it the row stays hidden.
+  }
+}
+
 function saveSettings(changes) {
   return api("/api/settings", {
     method: "PATCH",
@@ -705,4 +715,5 @@ wirePlaceSearch(homeSearch, homeResults, async (place) => {
   bulkRedevelop.replaceChildren(...stockOptions(null, "Re-develop as…"));
   await loadState();
   showTab(location.hash.slice(1), { remember: false });
+  renderWifi();
 })();

@@ -232,6 +232,8 @@ input:focus, select:focus { outline: 2px solid var(--ink); outline-offset: 1px; 
 .segmented input { position: absolute; opacity: 0; }
 .segmented span { display: block; text-align: center; font-size: 15px; }
 
+.wifi-field { margin-bottom: 0; }
+.wifi-field em,
 .home-field em { padding: 0 4px; background: var(--highlight); color: var(--ink); font-style: normal; }
 
 /* Developing receipt */

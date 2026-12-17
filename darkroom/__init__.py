@@ -6,10 +6,10 @@ import time
 from pathlib import Path
 from typing import Optional
 
-from flask import Flask, abort, jsonify, request, send_from_directory
+from flask import Flask, abort, jsonify, redirect, request, send_from_directory
 from PIL import UnidentifiedImageError
 
-from . import film
+from . import film, wifi
 from .chapters import build_chapters, travel_stats
 from .library import UNCHANGED, ImageTooLarge, Library, PhotoNotFound, StorageFull
 from .places import Gazetteer
@@ -42,6 +42,38 @@ def create_app(data_dir: Path, public_port: int = 80) -> Flask:
             "image": f"/media/developed/{record['id']}.jpg?v={version}",
             "thumb": f"/media/thumbs/{record['id']}.jpg?v={version}",
         }
+
+    @app.before_request
+    def captive_portal():
+        target = wifi.captive_redirect(request.host, request.path)
+        return redirect(target, code=302) if target else None
+
+    @app.get("/setup")
+    def setup_page():
+        return send_from_directory(app.static_folder, "setup.html")
+
+    @app.get("/api/wifi")
+    def wifi_status():
+        return jsonify(wifi.status())
+
+    @app.post("/api/wifi/connect")
+    def wifi_connect():
+        body = request.get_json(silent=True) or {}
+        ssid = str(body.get("ssid") or "").strip()
+        password = str(body.get("password") or "")
+        if not ssid or len(ssid) > 32 or "\n" in ssid or "\n" in password or len(password) > 63:
+            return jsonify(error="Check the network name and password."), 400
+        if wifi.mode() == "unmanaged":
+            return jsonify(error="This frame's Wi-Fi isn't managed by Darkroom."), 409
+        wifi.connect(ssid, password)
+        return "", 202
+
+    @app.post("/api/wifi/hotspot")
+    def wifi_hotspot():
+        if wifi.mode() == "unmanaged":
+            return jsonify(error="This frame's Wi-Fi isn't managed by Darkroom."), 409
+        wifi.start_hotspot()
+        return "", 202
 
     @app.get("/")
     def upload_page():
@@ -209,7 +241,7 @@ _mdns_cache = {"ip": None, "name": None, "at": 0.0}
 def _address(port: int) -> dict:
     ip = _lan_ip()
     suffix = "" if port == 80 else f":{port}"
-    return {"url": f"http://{_mdns_name(ip)}{suffix}", "ip": ip, "port": port}
+    return {"url": f"http://{_mdns_name(ip)}{suffix}", "ip": ip, "port": port, "wifi": wifi.mode(), "setup_ssid": wifi.SETUP_SSID}
 
 
 # Avahi renames the frame to darkroom-2.local when another device already has the name, so ask it
