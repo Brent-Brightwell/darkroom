@@ -1,0 +1,133 @@
+#!/usr/bin/env bash
+# Wi-Fi setup for a frame nobody maintains. Installed root-owned to /usr/local/sbin by install.sh.
+#   watch    run by darkroom-wifi.service: when no known network is in reach, put up an open
+#            "Darkroom Setup" hotspot so a phone can pick the new network at http://10.42.0.1/setup.
+#   hotspot  put the hotspot up now (the phone page's "Change Wi-Fi").
+#   connect  read a network name and password from stdin (two lines) and join it.
+# State for the web server goes in /run/darkroom-wifi: mode (online, offline, hotspot or
+# connecting), ssid, networks (nmcli -g SSID,SIGNAL,SECURITY lines) and error.
+set -u
+
+AP_PROFILE="darkroom-setup"
+AP_SSID="Darkroom Setup"
+AP_ADDRESS="10.42.0.1/24"
+IFACE="${DARKROOM_WIFI_IFACE:-wlan0}"
+STATE="${DARKROOM_WIFI_STATE:-/run/darkroom-wifi}"
+# Long enough for a router that lost power along with the frame to come back.
+OFFLINE_GRACE_SECONDS=150
+# With nobody joined, give known networks another try now and then, in case they're back.
+IDLE_HOTSPOT_SECONDS=600
+CHECK_EVERY_SECONDS=10
+CONNECT_TIMEOUT_SECONDS=45
+
+mkdir -p "$STATE"
+exec 9>"$STATE/lock"
+
+put() {
+  printf '%s' "$2" >"$STATE/$1.tmp" && mv "$STATE/$1.tmp" "$STATE/$1"
+}
+
+online_connection() {
+  nmcli -t -f TYPE,STATE,CONNECTION device 2>/dev/null |
+    awk -F: -v ap="$AP_PROFILE" '($1 == "wifi" || $1 == "ethernet") && $2 == "connected" && $3 != ap { print $3; exit }'
+}
+
+hotspot_active() {
+  nmcli -t -f NAME connection show --active 2>/dev/null | grep -qx "$AP_PROFILE"
+}
+
+hotspot_guests() {
+  iw dev "$IFACE" station dump 2>/dev/null | grep -c '^Station' || true
+}
+
+ensure_hotspot_profile() {
+  nmcli -t -f NAME connection show 2>/dev/null | grep -qx "$AP_PROFILE" && return
+  nmcli connection add type wifi ifname "$IFACE" con-name "$AP_PROFILE" autoconnect no ssid "$AP_SSID" \
+    802-11-wireless.mode ap 802-11-wireless.band bg \
+    ipv4.method shared ipv4.addresses "$AP_ADDRESS" ipv6.method disabled >/dev/null
+}
+
+# The Pi has one radio: once the hotspot is up it can't scan, so remember what was in reach first.
+scan_networks() {
+  nmcli -g SSID,SIGNAL,SECURITY device wifi list --rescan yes ifname "$IFACE" 2>/dev/null >"$STATE/networks.tmp"
+  mv "$STATE/networks.tmp" "$STATE/networks"
+}
+
+start_hotspot() {
+  ensure_hotspot_profile
+  scan_networks
+  if nmcli connection up "$AP_PROFILE" >/dev/null 2>&1; then
+    put mode hotspot
+    put hotspot-since "$(date +%s)"
+  fi
+}
+
+stop_hotspot() {
+  nmcli connection down "$AP_PROFILE" >/dev/null 2>&1 || true
+}
+
+connect() {
+  local ssid password hidden="no" output
+  IFS= read -r ssid || true
+  IFS= read -r password || true
+  [ -n "$ssid" ] || exit 2
+  flock 9
+  put mode connecting
+  rm -f "$STATE/error"
+  stop_hotspot
+  sleep 3
+  nmcli device wifi rescan ifname "$IFACE" >/dev/null 2>&1 || true
+  sleep 5
+  nmcli -g SSID device wifi list ifname "$IFACE" 2>/dev/null | grep -qxF "$ssid" || hidden="yes"
+  local args=(device wifi connect "$ssid" ifname "$IFACE" hidden "$hidden")
+  [ -n "$password" ] && args+=(password "$password")
+  if output="$(nmcli --wait "$CONNECT_TIMEOUT_SECONDS" "${args[@]}" 2>&1)"; then
+    put mode online
+    put ssid "$ssid"
+  else
+    # A profile with a wrong password would keep failing at every boot.
+    nmcli connection delete id "$ssid" >/dev/null 2>&1 || true
+    put error "Couldn't join \"$ssid\". Check the password and try again."
+    logger -t darkroom-wifi "connect to $ssid failed: $output"
+    start_hotspot
+  fi
+}
+
+watch() {
+  ensure_hotspot_profile
+  local offline_since=$SECONDS
+  while true; do
+    if flock -n 9; then
+      if hotspot_active; then
+        put mode hotspot
+        local since
+        since="$(cat "$STATE/hotspot-since" 2>/dev/null || date +%s)"
+        if (( $(date +%s) - since > IDLE_HOTSPOT_SECONDS )) && [ "$(hotspot_guests)" = "0" ]; then
+          stop_hotspot
+          put mode offline
+          offline_since=$SECONDS
+        fi
+      else
+        local connection
+        connection="$(online_connection)"
+        if [ -n "$connection" ]; then
+          put mode online
+          put ssid "$connection"
+          offline_since=$SECONDS
+        else
+          put mode offline
+          (( SECONDS - offline_since > OFFLINE_GRACE_SECONDS )) && start_hotspot
+        fi
+      fi
+      flock -u 9
+    fi
+    sleep "$CHECK_EVERY_SECONDS"
+  done
+}
+
+case "${1:-}" in
+  watch) watch ;;
+  hotspot) flock 9; rm -f "$STATE/error"; start_hotspot ;;
+  connect) connect ;;
+  *) echo "usage: darkroom-wifi watch|hotspot|connect" >&2; exit 2 ;;
+esac

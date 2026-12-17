@@ -8,7 +8,7 @@ RUN_USER="$(id -un)"
 
 echo "==> Python environment"
 sudo apt-get update
-sudo apt-get install -y curl avahi-utils
+sudo apt-get install -y curl avahi-utils iw
 if ! command -v uv >/dev/null && [ ! -x "$HOME/.local/bin/uv" ]; then
   curl -LsSf https://astral.sh/uv/install.sh | sh
 fi
@@ -35,6 +35,20 @@ echo "==> Keep Wi-Fi awake"
 # Takes effect from the next reboot, so an install over Wi-Fi doesn't cut its own connection.
 sudo mkdir -p /etc/NetworkManager/conf.d
 printf '[connection]\nwifi.powersave = 2\n' | sudo tee /etc/NetworkManager/conf.d/darkroom-wifi.conf >/dev/null
+
+echo "==> Wi-Fi setup hotspot"
+# With no known network in reach, the frame puts up an open "Darkroom Setup" Wi-Fi so the owner can
+# pick theirs from a phone. The helper runs as root, so it's copied out of the user-writable repo.
+sudo install -o root -g root -m 0755 "$REPO_DIR/deploy/darkroom-wifi" /usr/local/sbin/darkroom-wifi
+echo "$RUN_USER ALL=(root) NOPASSWD: /usr/local/sbin/darkroom-wifi" | sudo tee /etc/sudoers.d/darkroom-wifi >/dev/null
+sudo chmod 0440 /etc/sudoers.d/darkroom-wifi
+sudo visudo -cf /etc/sudoers.d/darkroom-wifi >/dev/null
+# Every name resolves to the frame on the hotspot, so phones open the setup page by themselves.
+sudo mkdir -p /etc/NetworkManager/dnsmasq-shared.d
+echo "address=/#/10.42.0.1" | sudo tee /etc/NetworkManager/dnsmasq-shared.d/darkroom-setup.conf >/dev/null
+sudo cp "$REPO_DIR/deploy/darkroom-wifi.service" /etc/systemd/system/darkroom-wifi.service
+sudo systemctl daemon-reload
+sudo systemctl enable --now darkroom-wifi.service
 
 echo "==> Keep the SD card free for photos"
 sudo mkdir -p /etc/systemd/journald.conf.d
