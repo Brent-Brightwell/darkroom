@@ -65,6 +65,16 @@ taskbar or desktop is started, only the full-screen frame.
 
 Print `docs/setup-card.html` (6x4in) and fill in the username and password for the gift box.
 
+## Wi-Fi setup
+
+`install.sh` also installs `darkroom-wifi.service`. When the frame can't reach any known network for
+about 2.5 minutes, it puts up an open Wi-Fi called **Darkroom Setup** and the TV says to join it.
+Phones that join are sent to `http://10.42.0.1/setup`, which lists the networks the frame saw and
+asks for the password. A wrong password brings the hotspot back with an error. With nobody on the
+hotspot, the frame retries its known networks every 10 minutes, in case the router was only
+rebooting. The phone page's settings show the current Wi-Fi with a **Change Wi-Fi** link to the
+same page, for moving the frame to a new network on purpose.
+
 ## Rebuilding the bundled map and city data
 
 ```bash
