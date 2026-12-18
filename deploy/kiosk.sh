@@ -10,6 +10,14 @@ QUIET_LIMIT_SECONDS=300
 STARTUP_GRACE_SECONDS=180
 CHECK_EVERY_SECONDS=20
 
+# Started from both labwc's autostart and the desktop's, so only the first copy carries on.
+exec 8>"${XDG_RUNTIME_DIR:-/tmp}/darkroom-kiosk.lock"
+flock -n 8 || exit 0
+if [ -z "$CHROMIUM" ]; then
+  echo "darkroom kiosk: no chromium or chromium-browser installed" >&2
+  exit 1
+fi
+
 until curl -fs -o /dev/null "$URL"; do sleep 2; done
 
 while true; do

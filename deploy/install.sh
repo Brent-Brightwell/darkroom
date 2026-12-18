@@ -9,6 +9,8 @@ RUN_USER="$(id -un)"
 echo "==> Python environment"
 sudo apt-get update
 sudo apt-get install -y curl avahi-utils iw
+# Trixie's Pi OS image no longer ships a browser; older images name the package chromium-browser.
+sudo apt-get install -y chromium || sudo apt-get install -y chromium-browser
 if ! command -v uv >/dev/null && [ ! -x "$HOME/.local/bin/uv" ]; then
   curl -LsSf https://astral.sh/uv/install.sh | sh
 fi
@@ -64,6 +66,15 @@ touch "$AUTOSTART"
 if ! grep -q "deploy/kiosk.sh" "$AUTOSTART"; then
   echo "$REPO_DIR/deploy/kiosk.sh &" >> "$AUTOSTART"
 fi
+# Pi OS's desktop session doesn't always read labwc's own autostart, but it always runs these.
+mkdir -p "$HOME/.config/autostart"
+cat >"$HOME/.config/autostart/darkroom-kiosk.desktop" <<DESKTOP
+[Desktop Entry]
+Type=Application
+Name=Darkroom frame
+Exec=$REPO_DIR/deploy/kiosk.sh
+X-GNOME-Autostart-enabled=true
+DESKTOP
 
 # TODO: Add DARKROOM_SETUP=gift|blank so one install covers both kinds of frame.
 #   gift:  run `darkroom startup startup/startup.json --reset --data $DATA_DIR` here and arm the card,
