@@ -54,7 +54,8 @@ sudo systemctl enable --now darkroom-wifi.service
 
 echo "==> Keep the SD card free for photos"
 sudo mkdir -p /etc/systemd/journald.conf.d
-printf '[Journal]\nSystemMaxUse=50M\n' | sudo tee /etc/systemd/journald.conf.d/darkroom.conf >/dev/null
+# Persistent and capped, so the logs from a failed Wi-Fi join survive the power cycle that fixes it.
+printf '[Journal]\nStorage=persistent\nSystemMaxUse=50M\n' | sudo tee /etc/systemd/journald.conf.d/darkroom.conf >/dev/null
 sudo systemctl restart systemd-journald
 sudo apt-get clean
 
